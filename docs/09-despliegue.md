@@ -442,3 +442,24 @@ Se verificó el ejecutable del proceso activo, readiness HTTPS/MySQL 200, cuatro
 La recuperación de ese respaldo real pasó en un entorno aislado: 112 tablas y sus datos/esquemas, 10 archivos locales, dos SQLite íntegras y 104 objetos por API S3 local. Clave recuperada desde S3, descifrado comprobado, sesiones/dispositivos de la copia revocados y backend recuperado disponible. El candidato nuevo leyó 41 registros y recalculó sus importes sin diferencias; generó PDF de cotización/factura y rechazó solicitudes sin CSRF o permisos. El destinatario autorizado confirmó recepción en Recibidos del único mensaje SMTP de comprobación.
 
 No se crearon cuentas ni datos de prueba en producción. Se retiraron de AWS todos los procesos, copias de datos, MySQL, S3 temporal e instaladores del ensayo. Se conservan únicamente versiones, respaldo y comprobantes privados. [Evidencia, hashes, alcance y límites del cierre operativo](21-cierre-operativo-produccion.md).
+
+## Recuperación del escáner de licitaciones — 2026-11-22
+
+Publicado primero en [Scout `e84241e`](https://github.com/Ahcast/bastion-scout/commit/e84241e84120fb04c817c7ab143b882f4aed4ec5)
+e instalado en AWS tras 67 pruebas locales y [Scout checks aprobados](https://github.com/Ahcast/bastion-scout/actions/runs/44998223225).
+Excluye las contrataciones directas incluidas por HonduCompras en su búsqueda agrupada
+y termina el recorrido al llegar a una página enteramente vencida, con fechas legibles
+y orden descendente continuo. [Condición y límite del corte](modulos/procesos-lista-corta.md#recuperación-del-escáner--2026-11-22).
+
+La entrega activa es `/opt/bastion-scout/releases/licitaciones-e84241e84120`;
+paquete SHA-256 `07019d0db663671179b37cff9983eac8bfd20172b44fa53e98e9d4c7f35e93ad`.
+Se conservaron SQLite íntegra, JSON/CSV, entrega anterior y servicio en un respaldo privado
+antes del cambio. Se corrigió el permiso del directorio nuevo tras el primer arranque
+fallido y se comprobó el acceso con el usuario operativo. El siguiente recorrido real,
+de 01:29:23 a 01:31:26 de Honduras, terminó con código 0: 4 páginas, 42 vigentes,
+3 coincidencias BID/UCP/JICA y cero pendientes; 42 puntuaciones reutilizadas sin llamadas nuevas a IA.
+
+Chrome recibió la nueva fecha de extracción y dejó de mostrar el aviso de cobertura parcial.
+Se mantienen el temporizador de 13:05 a 18:05, bloqueo común, perfil privado de Licitación,
+configuración y pipeline de Compra Menor. Esta recuperación modifica únicamente el escáner;
+no requiere despliegue de frontend, reinicio de API ni migraciones.

@@ -72,3 +72,27 @@ La comprobación local usa las fichas reales obtenidas en la prueba anterior y c
 versiones estables, cambios, conservación parcial, enlaces, vencimiento, permisos,
 revisión y consulta periódica. Este documento describe la implementación preparada.
 El despliegue, la entrega SMTP y la activación del temporizador se verifican por separado.
+
+## Recuperación del escáner — 2026-11-22
+
+HonduCompras incluye contrataciones directas en la búsqueda «Licitación o Concurso».
+Scout las excluye, junto con los concursos, sin contarlas como errores de modalidad.
+El orden predeterminado observado es por fecha de cierre descendente. El escáner
+termina cuando encuentra una página completa vencida, siempre que todas las fechas
+leídas sean legibles y mantengan ese orden. Si falta una fecha o se detecta una
+inversión, recorre las páginas restantes dentro de su presupuesto habitual.
+El corte depende de que la fuente conserve su orden global predeterminado; no limita
+las páginas arbitrariamente ni excluye publicaciones antiguas con recepción abierta.
+
+La corrección está en Scout `e84241e84120fb04c817c7ab143b882f4aed4ec5`, con 67 pruebas
+locales aprobadas y [Scout checks exitosos](https://github.com/Ahcast/bastion-scout/actions/runs/44998223225).
+Conserva el perfil privado de puntuación de Licitación, la configuración de Compra Menor,
+la identidad/versiones de las fichas y el bloqueo común del pipeline. El servicio usa
+una entrega versionada independiente y conserva una copia recuperable de SQLite,
+JSON, CSV y configuración del servicio antes de sustituir el ejecutable.
+
+La ejecución real de las 01:29:23 a las 01:31:26 de Honduras terminó con código 0:
+4 páginas, 42 licitaciones vigentes, 3 coincidencias BID/UCP/JICA y ningún pendiente.
+Las 42 puntuaciones se recuperaron de la caché. Chrome recibió automáticamente la
+fecha nueva y retiró el aviso de extracción parcial; la búsqueda activa «rent»
+mostraba 6 resultados de las 42 fichas, por efecto del filtro del usuario.
