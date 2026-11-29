@@ -52,7 +52,7 @@ fn invoice_dashboard_query(select: &str, window: &DashboardWindow) -> QueryBuild
 }
 
 fn invoice_dashboard_filter(query: &mut QueryBuilder<MySql>, window: &DashboardWindow) {
-    query.push(" FROM facturas_drafts WHERE deleted_at IS NULL AND status='Enviado' AND CAST(JSON_UNQUOTE(JSON_EXTRACT(calculation_json,'$.balance')) AS DECIMAL(50,2))>0");
+    query.push(" FROM facturas_drafts WHERE deleted_at IS NULL AND status IN ('Enviado','Pagado')");
     if let Some(from) = window.from {
         query.push(" AND invoice_date>=").push_bind(from);
     }
@@ -230,7 +230,7 @@ impl InvoiceService {
             .await?;
         let mut chart = QueryBuilder::<MySql>::new("SELECT DATE_FORMAT(invoice_date,");
         chart.push_bind(period.sql_format()).push(format!(
-            ") AS bucket,COUNT(*) AS count,CAST(COALESCE(SUM(CAST({balance_sql} AS DECIMAL(50,2))),0) AS CHAR) AS amount"
+            ") AS bucket,COUNT(*) AS count,CAST(COALESCE(SUM(CAST({total_sql} AS DECIMAL(50,2))),0) AS CHAR) AS amount"
         ));
         invoice_dashboard_filter(&mut chart, &window);
         chart.push(" GROUP BY bucket ORDER BY bucket LIMIT 121");

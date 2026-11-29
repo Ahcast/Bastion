@@ -344,3 +344,8 @@ El menú inicia oculto en computadora y celular y se cierra al seleccionar un m�
 ## Inicio: facturas con saldo pendiente — 2026-11-29
 
 A solicitud del propietario se sustituye el indicador obsoleto «Borradores de factura». El conteo anterior incluía todos los estados y estaba mal rotulado. El resumen ahora considera únicamente facturas emitidas no eliminadas con saldo mayor que cero, respetando fecha/período y permisos. Presenta saldo por cobrar y número fiscal. [Contrato del dashboard](16-dashboard-modulos.md). No requiere migraciones ni modifica facturas o pagos.
+
+
+## Inicio: foco en facturas emitidas — 2026-11-29
+
+Ajuste confirmado por el propietario: la tarjeta principal cuenta facturas emitidas (Enviado y Pagado), incluidas las liquidadas. Debajo conserva importes, saldo pendiente, estados, gráfico de monto facturado y tabla reciente. Sustituye la decisión inmediatamente anterior de mostrar sólo facturas con saldo. Período, permisos y exclusión de borradores/eliminadas se mantienen. [Contrato vigente](16-dashboard-modulos.md).

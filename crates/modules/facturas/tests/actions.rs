@@ -165,7 +165,7 @@ async fn mysql57_invoice_actions_numbering_payments_documents_and_preserved_orig
     assert_eq!(dashboard["metrics"]["total"], 2);
     assert_eq!(dashboard["metrics"]["amount"], "215.00");
     assert_eq!(dashboard["metrics"]["balance"], "175.00");
-    assert_eq!(dashboard["series"][0]["amount"], "175.00");
+    assert_eq!(dashboard["series"][0]["amount"], "215.00");
     assert_eq!(dashboard["series"][0]["count"], 2);
     assert_eq!(
         dashboard["distribution"],
@@ -211,7 +211,7 @@ async fn mysql57_invoice_actions_numbering_payments_documents_and_preserved_orig
     assert_eq!(paid.status, "Pagado");
     assert_eq!(paid.calculation.balance, "0.00");
     let dashboard = invoices.dashboard(2, DashboardPeriod::All).await.unwrap();
-    assert_eq!(dashboard["metrics"]["total"], 1);
+    assert_eq!(dashboard["metrics"]["total"], 2);
     assert_eq!(dashboard["metrics"]["balance"], "100.00");
     assert_eq!(dashboard["recent"][0]["id"], b.id);
     // Even a soft-deleted issued row must not leak into any dashboard section.
@@ -221,11 +221,17 @@ async fn mysql57_invoice_actions_numbering_payments_documents_and_preserved_orig
         .await
         .unwrap();
     let dashboard = invoices.dashboard(2, DashboardPeriod::All).await.unwrap();
-    assert_eq!(dashboard["metrics"]["total"], 0);
+    assert_eq!(dashboard["metrics"]["total"], 1);
+    assert_eq!(dashboard["metrics"]["amount"], "115.00");
     assert_eq!(dashboard["metrics"]["balance"], "0.00");
-    assert_eq!(dashboard["recent"], serde_json::json!([]));
-    assert_eq!(dashboard["distribution"], serde_json::json!([]));
-    assert_eq!(dashboard["series"], serde_json::json!([]));
+    assert_eq!(dashboard["recent"][0]["id"], a.id);
+    assert_eq!(dashboard["recent"][0]["status"], "Pagado");
+    assert_eq!(
+        dashboard["distribution"],
+        serde_json::json!([{"label":"Pagado","count":1}])
+    );
+    assert_eq!(dashboard["series"][0]["amount"], "115.00");
+    assert_eq!(dashboard["series"][0]["count"], 1);
     sqlx::query("UPDATE facturas_drafts SET deleted_at=NULL WHERE id=?")
         .bind(b.id)
         .execute(&pool)

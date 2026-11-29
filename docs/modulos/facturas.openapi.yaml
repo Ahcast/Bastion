@@ -102,11 +102,11 @@ paths:
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/facturas/dashboard:
     get:
-      summary: Facturas emitidas con saldo pendiente para Inicio (facturas/documentos/ver)
+      summary: Facturas emitidas para Inicio (facturas/documentos/ver)
       parameters:
         - {name: period, in: query, schema: {type: string, enum: [month, year, all], default: month}}
       responses:
-        '200': {description: 'Ventana Honduras por fecha de factura. Solo Enviado no eliminadas con saldo mayor que cero. metrics.total cuenta facturas, amount suma totales originales, balance suma saldos; series.amount agrupa saldo actual. Estados y hasta ocho facturas recientes con invoice_number fiscal, cliente, fecha, total y saldo.'}
+        '200': {description: 'Ventana Honduras por fecha de factura. Enviado y Pagado no eliminadas; excluye borradores. metrics.total cuenta emitidas, amount suma totales originales, balance suma saldos actuales; series.amount agrupa el monto facturado. Estados y hasta ocho facturas recientes con invoice_number fiscal, cliente, fecha, total y saldo.'}
         default: {$ref: '#/components/responses/Problem'}
   /api/v1/facturas:
     get:
