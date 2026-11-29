@@ -220,6 +220,7 @@ impl DraftReadExecutor {
                     date_from,
                     date_to,
                     page,
+                    pending_page: page,
                     page_size,
                     search,
                     status: None,

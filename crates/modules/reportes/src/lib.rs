@@ -4,4 +4,4 @@ mod service;
 mod spreadsheet;
 
 pub use service::ReportService;
-pub use spreadsheet::{SpreadsheetCell, workbook};
+pub use spreadsheet::{SpreadsheetCell, SpreadsheetSheet, workbook};

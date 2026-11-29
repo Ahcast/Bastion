@@ -258,6 +258,15 @@ async fn mysql57_drafts_atomic_receipts_permissions_versions_and_disable() {
         .unwrap();
     assert_eq!(report.totals.records, 2);
     assert_eq!(report.items.len(), 2);
+    assert_eq!(report.status_totals.len(), 1);
+    assert_eq!(report.status_totals[0].status, "Borrador");
+    assert_eq!(report.status_totals[0].totals.total, report.totals.total);
+    for row in &report.items {
+        assert_eq!(row.subtotal, updated.calculation.totals.subtotal);
+        assert_eq!(row.discounts, updated.calculation.totals.descuentos_rebajas);
+        assert_eq!(row.isv_15, updated.calculation.totals.isv_15);
+        assert_eq!(row.isv_18, updated.calculation.totals.isv_18);
+    }
     service
         .delete(1, second.id, second.version, "invoice-search-delete-0001")
         .await

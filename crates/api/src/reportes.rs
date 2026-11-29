@@ -4,6 +4,9 @@ use bastion_gastos::{ExpenseReport, ExpenseReportFilter};
 use bastion_ordenes_compra::{OrderReport, OrderReportFilter};
 use bastion_reportes::{SpreadsheetCell, workbook};
 
+mod sheets;
+use sheets::{expense_sheets, invoice_sheets, order_sheets};
+
 const MAX_EXPORT_ROWS: u32 = 1000;
 
 pub(super) fn routes(state: ApiState) -> Router<ApiState> {
@@ -85,16 +88,23 @@ async fn export_orders(
     let user = actor(&state, &headers).await?;
     filter.bounds().map_err(ApiError)?;
     filter.page = Some(1);
+    filter.pending_page = Some(1);
     filter.page_size = Some(MAX_EXPORT_ROWS);
     let report = state
         .ordenes_compra
         .report(user.id, &filter)
         .await
         .map_err(ApiError)?;
-    if report.has_more {
+    if report.has_more || report.pending.has_more {
         return Ok(export_limit_problem());
     }
-    let summary = [
+    let mut summary = filter_summary(
+        filter.date_from,
+        filter.date_to,
+        filter.search.as_deref(),
+        filter.status.as_deref(),
+    );
+    summary.extend([
         (
             "Registros",
             SpreadsheetCell::Number(report.totals.records.to_string()),
@@ -127,7 +137,15 @@ async fn export_orders(
             "Utilidad HNL",
             SpreadsheetCell::Number(report.totals.profit.clone()),
         ),
-    ];
+        (
+            "Líneas pendientes de compra",
+            SpreadsheetCell::Number(report.pending.records.to_string()),
+        ),
+        (
+            "Unidades pendientes de compra",
+            SpreadsheetCell::Number(report.pending.units.to_string()),
+        ),
+    ]);
     let rows = report
         .items
         .iter()
@@ -149,6 +167,29 @@ async fn export_orders(
             ]
         })
         .collect::<Vec<_>>();
+    let result = workbook(
+        &summary,
+        &[
+            "ID",
+            "N.º orden",
+            "N.º factura",
+            "Cliente",
+            "Fecha",
+            "Estado",
+            "Subtotal HNL",
+            "ISV HNL",
+            "Venta total HNL",
+            "Inversión productos HNL",
+            "Otros gastos HNL",
+            "Inversión total HNL",
+            "Utilidad HNL",
+        ],
+        &rows,
+        &order_sheets(&report),
+    );
+    let Ok(bytes) = result else {
+        return Ok(workbook_error());
+    };
     state
         .reportes
         .record_report_event(
@@ -162,26 +203,8 @@ async fn export_orders(
         .await
         .map_err(ApiError)?;
     Ok(excel_response(
-        "reporte-ordenes.xls",
-        workbook(
-            &summary,
-            &[
-                "ID",
-                "N.º orden",
-                "N.º factura",
-                "Cliente",
-                "Fecha",
-                "Estado",
-                "Subtotal HNL",
-                "ISV HNL",
-                "Venta total HNL",
-                "Inversión productos HNL",
-                "Otros gastos HNL",
-                "Inversión total HNL",
-                "Utilidad HNL",
-            ],
-            &rows,
-        ),
+        "attachment; filename=\"reporte-ordenes.xlsx\"",
+        bytes,
     ))
 }
 
@@ -228,10 +251,32 @@ async fn export_invoices(
     if report.has_more {
         return Ok(export_limit_problem());
     }
-    let summary = [
+    let mut summary = filter_summary(
+        filter.date_from,
+        filter.date_to,
+        filter.search.as_deref(),
+        filter.status.as_deref(),
+    );
+    summary.extend([
         (
             "Registros",
             SpreadsheetCell::Number(report.totals.records.to_string()),
+        ),
+        (
+            "Subtotal HNL",
+            SpreadsheetCell::Number(report.totals.subtotal.clone()),
+        ),
+        (
+            "Descuentos HNL",
+            SpreadsheetCell::Number(report.totals.discounts.clone()),
+        ),
+        (
+            "ISV 15% HNL",
+            SpreadsheetCell::Number(report.totals.isv_15.clone()),
+        ),
+        (
+            "ISV 18% HNL",
+            SpreadsheetCell::Number(report.totals.isv_18.clone()),
         ),
         (
             "Venta HNL",
@@ -245,23 +290,51 @@ async fn export_invoices(
             "Saldo HNL",
             SpreadsheetCell::Number(report.totals.balance.clone()),
         ),
-    ];
+    ]);
     let rows = report
         .items
         .iter()
         .map(|row| {
             vec![
                 SpreadsheetCell::Text(row.id.to_string()),
+                SpreadsheetCell::Text(row.invoice_number.clone().unwrap_or_default()),
                 SpreadsheetCell::Text(row.client_name.clone()),
                 SpreadsheetCell::Text(row.order_number.clone()),
                 SpreadsheetCell::Text(row.invoice_date.clone()),
                 SpreadsheetCell::Text(row.status.clone()),
+                SpreadsheetCell::Number(row.subtotal.clone()),
+                SpreadsheetCell::Number(row.discounts.clone()),
+                SpreadsheetCell::Number(row.isv_15.clone()),
+                SpreadsheetCell::Number(row.isv_18.clone()),
                 SpreadsheetCell::Number(row.total.clone()),
                 SpreadsheetCell::Number(row.paid_total.clone()),
                 SpreadsheetCell::Number(row.balance.clone()),
             ]
         })
         .collect::<Vec<_>>();
+    let result = workbook(
+        &summary,
+        &[
+            "ID",
+            "N.º factura",
+            "Cliente",
+            "N.º orden",
+            "Fecha",
+            "Estado",
+            "Subtotal HNL",
+            "Descuentos HNL",
+            "ISV 15% HNL",
+            "ISV 18% HNL",
+            "Venta HNL",
+            "Pagado HNL",
+            "Saldo HNL",
+        ],
+        &rows,
+        &invoice_sheets(&report),
+    );
+    let Ok(bytes) = result else {
+        return Ok(workbook_error());
+    };
     state
         .reportes
         .record_report_event(
@@ -275,21 +348,8 @@ async fn export_invoices(
         .await
         .map_err(ApiError)?;
     Ok(excel_response(
-        "reporte-facturas.xls",
-        workbook(
-            &summary,
-            &[
-                "ID",
-                "Cliente",
-                "N.º orden",
-                "Fecha",
-                "Estado",
-                "Venta HNL",
-                "Pagado HNL",
-                "Saldo HNL",
-            ],
-            &rows,
-        ),
+        "attachment; filename=\"reporte-facturas.xlsx\"",
+        bytes,
     ))
 }
 
@@ -336,7 +396,15 @@ async fn export_expenses(
     if report.has_more {
         return Ok(export_limit_problem());
     }
-    let mut summary: Vec<(String, SpreadsheetCell)> = Vec::new();
+    let mut summary: Vec<_> = filter_summary(
+        filter.date_from,
+        filter.date_to,
+        filter.search.as_deref(),
+        None,
+    )
+    .into_iter()
+    .map(|(label, value)| (label.to_owned(), value))
+    .collect();
     for totals in &report.totals {
         summary.push((
             format!("{} · Registros", totals.currency),
@@ -376,19 +444,7 @@ async fn export_expenses(
             ]
         })
         .collect::<Vec<_>>();
-    state
-        .reportes
-        .record_report_event(
-            user.id,
-            "gastos",
-            "report.export",
-            &filter.date_from.to_string(),
-            &filter.date_to.to_string(),
-            report.totals.iter().map(|totals| totals.records).sum(),
-        )
-        .await
-        .map_err(ApiError)?;
-    let xml = workbook(
+    let result = workbook(
         &summary,
         &[
             "ID",
@@ -402,23 +458,66 @@ async fn export_expenses(
             "Total",
         ],
         &rows,
+        &expense_sheets(&report),
     );
-    Ok(excel_response("reporte-gastos.xls", xml))
+    let Ok(bytes) = result else {
+        return Ok(workbook_error());
+    };
+    state
+        .reportes
+        .record_report_event(
+            user.id,
+            "gastos",
+            "report.export",
+            &filter.date_from.to_string(),
+            &filter.date_to.to_string(),
+            report.totals.iter().map(|totals| totals.records).sum(),
+        )
+        .await
+        .map_err(ApiError)?;
+    Ok(excel_response(
+        "attachment; filename=\"reporte-gastos.xlsx\"",
+        bytes,
+    ))
 }
 
-fn excel_response(filename: &'static str, xml: String) -> Response {
-    let mut response = xml.into_response();
+fn filter_summary(
+    date_from: chrono::NaiveDate,
+    date_to: chrono::NaiveDate,
+    search: Option<&str>,
+    status: Option<&str>,
+) -> Vec<(&'static str, SpreadsheetCell)> {
+    let mut rows = vec![
+        ("Desde", SpreadsheetCell::Text(date_from.to_string())),
+        ("Hasta", SpreadsheetCell::Text(date_to.to_string())),
+    ];
+    for (label, value) in [("Búsqueda", search), ("Estado", status)] {
+        if let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) {
+            rows.push((label, SpreadsheetCell::Text(value.to_owned())));
+        }
+    }
+    rows
+}
+
+fn workbook_error() -> Response {
+    problem(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "Export failed",
+        "No se pudo generar el archivo Excel.",
+    )
+}
+
+fn excel_response(disposition: &'static str, bytes: Vec<u8>) -> Response {
+    let mut response = bytes.into_response();
     response.headers_mut().insert(
         axum::http::header::CONTENT_TYPE,
-        HeaderValue::from_static("application/vnd.ms-excel; charset=utf-8"),
+        HeaderValue::from_static(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
     );
     response.headers_mut().insert(
         axum::http::header::CONTENT_DISPOSITION,
-        HeaderValue::from_static(match filename {
-            "reporte-ordenes.xls" => "attachment; filename=\"reporte-ordenes.xls\"",
-            "reporte-facturas.xls" => "attachment; filename=\"reporte-facturas.xls\"",
-            _ => "attachment; filename=\"reporte-gastos.xls\"",
-        }),
+        HeaderValue::from_static(disposition),
     );
     response
 }
@@ -427,7 +526,7 @@ fn export_limit_problem() -> Response {
     problem(
         StatusCode::PAYLOAD_TOO_LARGE,
         "Export Limit Reached",
-        "El período contiene más de 1,000 registros. Reduce el rango de fechas para exportar.",
+        "El informe supera el límite de 1,000 registros o ítems pendientes por hoja. Reduce el período o ajusta los filtros para exportar.",
     )
 }
 

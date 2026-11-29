@@ -32,15 +32,16 @@ API actual: resumen de órdenes, reportes de facturas/gastos y Excel. Reportes a
 
 Definir zonas de fecha, inclusión de extremos, filtros avanzados, límites de exportación y reconciliar fórmulas con ejemplos reales anonimizados.
 
-## Primer corte local de Bastion
+## Informe en Bastion
 
 Implementa consultas por fecha para los datos disponibles en los módulos actuales:
 
 - Órdenes de compra: venta, ISV, inversión en productos, otros gastos, inversión total y utilidad; filtros por estado `Pendiente`, `Listo` o `Entregado`.
-- Facturas: borradores, venta, pagado y saldo. En este corte no hay pagos ni números fiscales; los importes pagados reflejan el valor guardado por el dominio.
-- Gastos: bases gravadas/exentas, ISV y total, con totales separados por moneda.
-- Exportación Excel legible por Excel, en formato SpreadsheetML `.xls`, con hojas de resumen y detalle; límite de 1,000 filas por archivo.
+- Facturas agrupa borradores, enviadas y pagadas. Muestra cantidad y porcentaje de documentos por estado, subtotal, descuentos, ISV al 15 % y al 18 %, total, pagado y saldo.
+- Gastos presenta las bases gravadas y exentas, ISV y total para cada mes y moneda.
+- Órdenes muestra subtotales y participación por estado, junto con los productos cuya línea sigue pendiente de compra. Indica orden, cliente, proveedor, cantidad y posición original de la línea. Los indicadores abarcan todo el filtro y el listado de pendientes tiene su propia página.
+- El archivo Excel (.xlsx) incluye resumen, detalle y los desgloses del filtro aplicado. Si supera 1,000 documentos o 1,000 líneas pendientes, se debe acotar el filtro.
 
 La consulta requiere `reportes/{ordenes|facturas|gastos}/ver` y también permiso `ver` del dominio fuente (`ordenes_compra/documentos`, `facturas/documentos` o `gastos/registros`). El servidor filtra de nuevo; ocultar una pestaña en React no concede acceso. Las consultas están limitadas a 366 días inclusive, 30 solicitudes por usuario por minuto y dos consultas simultáneas por proceso. Los eventos `report.view` y `report.export` guardan tipo, rango y cantidad de registros, sin copiar importes o datos personales a la auditoría.
 
-Los topes de rango, exportación y solicitudes son controles propuestos para esta implementación; no se presentan como reglas observadas en Legacy y quedan pendientes de verificación. Fechas inclusivas usan los campos DATE locales guardados por cada dominio. Todavía no se implementan filtros de gastos por proveedor/estado, pagos de facturas ni los reportes legacy de facturas emitidas. Ver el [contrato OpenAPI](reportes.openapi.yaml) y el [detalle de implementación](reportes-implementacion.md).
+Los topes de rango, exportación y solicitudes son controles propuestos para esta implementación; no se presentan como reglas observadas en Legacy y quedan pendientes de verificación. Fechas inclusivas usan los campos DATE locales guardados por cada dominio. Queda pendiente cotejar los desgloses con ejemplos anonimizados de Legacy. Ver el [contrato OpenAPI](reportes.openapi.yaml) y el [detalle de implementación](reportes-implementacion.md).

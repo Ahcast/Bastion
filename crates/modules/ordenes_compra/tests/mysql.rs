@@ -307,6 +307,14 @@ async fn mysql57_orders_destinations_atomicity_permissions_and_conflicts() {
     assert_eq!(report.items.len(), 1);
     assert_eq!(report.totals.records, 1);
     assert_eq!(report.items[0].id, a.id);
+    assert_eq!(report.status_totals.len(), 1);
+    assert_eq!(report.status_totals[0].status, report.items[0].status);
+    assert_eq!(report.status_totals[0].totals.total, report.totals.total);
+    assert_eq!(report.pending.records, 3);
+    assert_eq!(report.pending.units, 2);
+    assert_eq!(report.pending.items[0].description, "Equipo");
+    assert_eq!(report.pending.items[0].quantity, 2);
+    assert_eq!(report.pending.items[2].line_number, 3);
     // A supplier selection is canonical, authorized and preserved independently of catalog changes.
     bastion_proveedores::SupplierService::migrate(&database)
         .await

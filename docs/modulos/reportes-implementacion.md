@@ -8,15 +8,15 @@
 - El Core autoriza `reportes/{dominio}/ver`; cada dominio vuelve a autorizar su lectura antes de consultar su propia tabla.
 - Los módulos fuente calculan agregados dentro de su dominio. Gastos agrupa los totales por moneda.
 - Eventos de auditoría para consultar/exportar, cuota de 30 solicitudes por actor por minuto y máximo de dos reportes simultáneos por proceso.
-- Exportación como SpreadsheetML 2003 (`.xls`), con resumen y detalle, máximo de 1,000 registros por archivo.
+- Exportación Excel (.xlsx) con el rango consultado, resumen, desglose y detalle. Órdenes incluye las líneas pendientes de compra. Facturas y Órdenes muestran el número y porcentaje de documentos por estado. Gastos presenta un desglose mensual por moneda.
 
 ## Decisiones de este corte, pendientes de validar
 
 - Rango máximo de 366 días calendario, con ambas fechas incluidas.
-- Exportación limitada a 1,000 registros. Si existen más, el usuario debe reducir el rango.
+- Exportación limitada a 1,000 documentos y 1,000 líneas pendientes de compra. El servidor rechaza el archivo completo cuando se supera cualquiera de los límites.
 - Cuota de 30 consultas/exportaciones por actor por minuto.
 - La lectura de un reporte requiere tanto permiso de Reportes como permiso `ver` del módulo fuente. Esto conserva el límite de acceso que usa cada dominio.
-- El estado solo filtra órdenes. La versión de facturas guarda borradores y no tiene estados adicionales; gastos aún no tiene estado.
+- Los filtros de estado corresponden al documento. En Órdenes el estado de compra de cada producto determina si aparece entre los pendientes. Facturas usa los estados Borrador, Enviado y Pagado. Gastos agrupa por mes y moneda.
 
 Estos valores son controles de implementación elegidos para consultas acotadas. La ficha de paridad de CastilloIT no documenta esos topes, por lo que deben cotejarse antes de considerarlos paridad cerrada.
 
@@ -25,10 +25,9 @@ Estos valores son controles de implementación elegidos para consultas acotadas.
 - Confirmar rango, límites y período de fechas con una sesión Legacy.
 - Reconciliar los agregados con registros anonimizados de Legacy.
 - Verificar si la exportación original debe coincidir en nombres de hoja/columnas o extensión.
-- Definir reportes de facturas emitidas y pagos cuando el módulo Facturas implemente esos flujos.
 - MCP, filtros adicionales y ajustes específicos del módulo.
 
-## Validación y despliegue
+## Historial del primer despliegue (octubre de 2026)
 
 La instantánea publicada pasó compilación y pruebas Rust, 118 pruebas frontend y build de producción. CI ejecutó las pruebas HTTP de Reportes contra MySQL 5.7 aislado: permisos de ambos módulos, filtros, totales, borrado lógico, exportación Excel, auditoría y límites. Las pruebas locales dependientes de MySQL no sustituyen esa ejecución de CI.
 

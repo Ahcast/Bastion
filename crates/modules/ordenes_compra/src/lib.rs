@@ -170,6 +170,7 @@ pub struct OrderReportFilter {
     pub search: Option<String>,
     pub status: Option<String>,
     pub page: Option<u32>,
+    pub pending_page: Option<u32>,
     pub page_size: Option<u32>,
 }
 
@@ -190,6 +191,7 @@ impl OrderReportFilter {
                 .as_ref()
                 .is_some_and(|value| value.chars().count() > 200)
             || !(1..=10000).contains(&page)
+            || !(1..=10000).contains(&self.pending_page.unwrap_or(1))
             || !(1..=1000).contains(&page_size)
             || self
                 .status
@@ -232,9 +234,42 @@ pub struct OrderReportTotals {
 }
 
 #[derive(Debug, Serialize)]
+pub struct PendingOrderItem {
+    pub order_id: u64,
+    pub n_orders: String,
+    pub order_date: String,
+    pub client_name: String,
+    pub order_status: String,
+    pub line_number: u32,
+    pub description: String,
+    pub supplier_name: String,
+    pub quantity: u32,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PendingOrderItems {
+    pub records: u64,
+    pub units: u64,
+    pub page: u32,
+    pub page_size: u32,
+    pub has_more: bool,
+    pub items: Vec<PendingOrderItem>,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct OrderStatusTotals {
+    pub status: String,
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub totals: OrderReportTotals,
+}
+
+#[derive(Debug, Serialize)]
 pub struct OrderReport {
     pub items: Vec<OrderReportRow>,
     pub totals: OrderReportTotals,
+    pub status_totals: Vec<OrderStatusTotals>,
+    pub pending: PendingOrderItems,
     pub page: u32,
     pub page_size: u32,
     pub has_more: bool,

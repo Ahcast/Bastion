@@ -159,7 +159,16 @@ pub struct ExpenseCurrencyTotals {
 pub struct ExpenseReport {
     pub items: Vec<ExpenseReportRow>,
     pub totals: Vec<ExpenseCurrencyTotals>,
+    pub monthly_totals: Vec<ExpenseMonthTotals>,
     pub page: u32,
     pub page_size: u32,
     pub has_more: bool,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct ExpenseMonthTotals {
+    pub month: String,
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub totals: ExpenseCurrencyTotals,
 }

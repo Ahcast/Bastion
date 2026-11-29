@@ -242,6 +242,25 @@ async fn mysql57_expenses_activation_crud_filters_idempotency_audit_and_soft_del
     ));
     let retained: i64=sqlx::query_scalar("SELECT COUNT(*) FROM gastos_records WHERE id=? AND deleted_at IS NOT NULL AND total=240.00").bind(a.id).fetch_one(&pool).await.unwrap();
     assert_eq!(retained, 1);
+    let report = svc
+        .report(
+            2,
+            &bastion_gastos::ExpenseReportFilter {
+                date_from: day,
+                date_to: chrono::NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+                page_size: Some(1),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(report.has_more);
+    assert_eq!(report.monthly_totals.len(), 1);
+    let month = &report.monthly_totals[0];
+    assert_eq!(month.month, "2026-10");
+    assert_eq!(month.totals.currency, "HNL");
+    assert_eq!(month.totals.records, 2);
+    assert_eq!(month.totals.total, "14.64");
     assert_eq!(
         svc.list(1, &ExpenseFilter::default())
             .await

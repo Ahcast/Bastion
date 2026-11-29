@@ -223,6 +223,10 @@ pub struct InvoiceReportRow {
     pub order_number: String,
     pub invoice_date: String,
     pub status: String,
+    pub subtotal: String,
+    pub discounts: String,
+    pub isv_15: String,
+    pub isv_18: String,
     pub total: String,
     pub paid_total: String,
     pub balance: String,
@@ -231,6 +235,10 @@ pub struct InvoiceReportRow {
 #[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct InvoiceReportTotals {
     pub records: u64,
+    pub subtotal: String,
+    pub discounts: String,
+    pub isv_15: String,
+    pub isv_18: String,
     pub total: String,
     pub paid_total: String,
     pub balance: String,
@@ -240,9 +248,18 @@ pub struct InvoiceReportTotals {
 pub struct InvoiceReport {
     pub items: Vec<InvoiceReportRow>,
     pub totals: InvoiceReportTotals,
+    pub status_totals: Vec<InvoiceStatusTotals>,
     pub page: u32,
     pub page_size: u32,
     pub has_more: bool,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct InvoiceStatusTotals {
+    pub status: String,
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub totals: InvoiceReportTotals,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

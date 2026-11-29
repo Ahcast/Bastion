@@ -8127,6 +8127,16 @@
             "maximum": 1000,
             "default": 25
           }
+        },
+        {
+          "name": "pending_page",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1,
+            "maximum": 10000
+          }
         }
       ],
       "source": "reportes.openapi.yaml"
