@@ -42,3 +42,7 @@ El frontend verificó los 43 archivos del paquete en disco y 41 recursos públic
 El usuario autorizó reutilizar la credencial MySQL existente sólo durante el proceso puntual de `migrate` de Reportes. No se crearon cuentas, no se cambiaron privilegios y `MYSQL_MIGRATOR_*` no se persistió en la configuración ni en el proceso del servicio. Esta excepción no cierra el pendiente general de separar las identidades de ejecución y migración.
 
 Quedan pendientes la activación administrativa, una comprobación integral autenticada en producción y los puntos de paridad indicados arriba.
+
+## Excel y desgloses del 29 de noviembre de 2026
+
+Producción ejecuta el commit `5cb0827`. El archivo descargado es un libro Excel Open XML (.xlsx). Los subtotales por estado, los pendientes de compra por línea y los importes mensuales por moneda se comprobaron mediante consultas HTTP sobre MySQL y lectura de los archivos generados. El [registro de despliegue](../09-despliegue.md#reportes-en-excel-y-pendientes-de-compra--2026-11-29) recoge las verificaciones en producción.
