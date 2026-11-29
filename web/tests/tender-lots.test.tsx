@@ -52,7 +52,7 @@ test('custom columns belong to the expediente and retain item values when hidden
       current = {...current, version: current.version + 1, ...(path.endsWith('columnas-precios') ? {price_columns:body.columns} : {})};
       return Response.json(current);
     }
-    return Response.json({numero:Number(path.split('/').at(-1)),items:[item],total:'297.50',version:current.version});
+    return Response.json({numero:Number(path.split('/').at(-1)),items:[{...item,extras:{custom_deleted:'Obsoleto'}}],total:'297.50',version:current.version});
   });
   const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')!.set!;
@@ -72,6 +72,7 @@ test('custom columns belong to the expediente and retain item values when hidden
     assert.ok(writes[0]!.path.endsWith('/columnas-precios'));
     const column = (writes[0]!.body.columns as {key:string;label:string}[]).find(value=>value.label==='Marca')!;
     assert.equal(((writes[1]!.body.items as {extras:Record<string,string>}[])[0]!.extras)[column.key],'Acme');
+    assert.deepEqual(Object.keys((writes[1]!.body.items as {extras:Record<string,string>}[])[0]!.extras),[column.key]);
     const checkbox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(input=>input.parentElement?.textContent==='Marca')!;
     await act(async () => checkbox.click());
     assert.equal(container.querySelector('textarea[aria-label="Marca del ítem 1"]'),null);

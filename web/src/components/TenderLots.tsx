@@ -28,7 +28,7 @@ export default function TenderLots({ record, latest = () => record, onDraftInfo,
     }
   }, [record.price_columns, record.variables]);
   const saveColumns = async () => {
-    if (!columnsDirty) return true;
+    if (JSON.stringify(columns) === columnsBaseline.current) return true;
     setColumnsBusy(true);
     setError('');
     try {
@@ -70,7 +70,64 @@ export default function TenderLots({ record, latest = () => record, onDraftInfo,
   useEffect(() => { if (Number.isSafeInteger(count) && count > 0 && number > count) setNumber(1); }, [count, number]);
   const dirty = Object.entries(drafts).some(([n, value]) => JSON.stringify(value) !== (baseline.current[Number(n)] ?? '[]')) || Object.entries(sizes).some(([n,value]) => value !== (sizeBaseline.current[Number(n)] ?? '7'));
   useEffect(() => { onDraftInfo?.([...new Set([...Object.keys(drafts), ...Object.keys(sizes)])].filter(n => JSON.stringify(drafts[Number(n)] ?? []) !== (baseline.current[Number(n)] ?? '[]') || (sizes[Number(n)] ?? '7') !== (sizeBaseline.current[Number(n)] ?? '7')).map(n => ({ numero:Number(n), items:(drafts[Number(n)] ?? []).length, tamano_tabla:sizes[Number(n)] ?? '7' }))); }, [drafts, sizes, onDraftInfo]);
-  const save = async () => { if (!await saveColumns()) return false; setBusy(true); setError(''); try { const current = latest(); const maximum = Number(current.variables?.find(v => v.key === 'lotes')?.value ?? 0), currentStyle = current.variables?.find(v => v.key === 'stylo')?.value; const resetPricing = changesDdpPricing(pricingStyle.current,currentStyle); const currentDrafts = resetPricing ? {} : draftsRef.current; const kept: Record<number, Item[]> = {}, keptSizes: Record<number,string> = {}; for (const n of new Set([...Object.keys(currentDrafts), ...Object.keys(sizesRef.current)])) { const value = currentDrafts[Number(n)] ?? []; if (Number(n) > maximum) { delete baseline.current[Number(n)]; delete sizeBaseline.current[Number(n)]; continue; } if (value.some(item => basicPriceKeys.some(key => !String(item[key as Exclude<keyof Item, 'extras'>] ?? '').trim()))) throw new Error(`Completa los datos básicos de los ítems del lote ${n}. Los campos ocultos se editan desde «Datos básicos».`); const normalized = currentStyle === 'std' ? value.map(item => ({ ...item, transporte:'0.00' })) : currentStyle === 'jica' ? value.map(item => ({...item,transporte:'0.00'})) : value; const size = sizesRef.current[Number(n)] ?? '7'; if (!/^\d+(?:\.\d{1,2})?$/.test(size) || Number(size) < 1 || Number(size) > 100) throw new Error(`El tamaño del lote ${n} debe ser un número entre 1 y 100 pt.`); kept[Number(n)] = normalized; keptSizes[Number(n)] = size; if (JSON.stringify(normalized) === (baseline.current[Number(n)] ?? '[]') && size === (sizeBaseline.current[Number(n)] ?? '7')) continue; const updated = await api.request<Expedient>(`/api/v1/licitaciones/${record.id}/lotes/${n}`, { method:'PUT', ifMatch:latest().version, body:{ items:normalized, tamano_tabla:size } }); baseline.current[Number(n)] = JSON.stringify(normalized); sizeBaseline.current[Number(n)] = size; saved(updated); } pricingStyle.current = currentStyle; setDrafts(kept); setSizes(keptSizes); return true; } catch (reason) { setError(message(reason)); return false; } finally { setBusy(false); } };
+  const save = async () => {
+    if (!await saveColumns()) return false;
+    setBusy(true);
+    setError('');
+    try {
+      const current = latest();
+      const maximum = Number(current.variables?.find(variable => variable.key === 'lotes')?.value ?? 0);
+      const currentStyle = current.variables?.find(variable => variable.key === 'stylo')?.value;
+      const resetPricing = changesDdpPricing(pricingStyle.current, currentStyle);
+      const currentDrafts = resetPricing ? {} : draftsRef.current;
+      const declaredKeys = new Set((current.price_columns ?? columns).map(column => column.key));
+      const kept: Record<number, Item[]> = {};
+      const keptSizes: Record<number, string> = {};
+      for (const key of new Set([...Object.keys(currentDrafts), ...Object.keys(sizesRef.current)])) {
+        const lotNumber = Number(key);
+        if (lotNumber > maximum) {
+          delete baseline.current[lotNumber];
+          delete sizeBaseline.current[lotNumber];
+          continue;
+        }
+        const value = currentDrafts[lotNumber] ?? [];
+        if (value.some(item => basicPriceKeys.some(field => !String(item[field as Exclude<keyof Item, 'extras'>] ?? '').trim()))) {
+          throw new Error(`Completa los datos básicos de los ítems del lote ${key}. Los campos ocultos se editan desde «Datos básicos».`);
+        }
+        const normalized = value.map(item => {
+          const {extras, ...fields} = item;
+          const entries = Object.entries(extras ?? {}).filter(([extraKey]) => declaredKeys.has(extraKey));
+          return {
+            ...fields,
+            transporte: currentStyle === 'bid' ? item.transporte : '0.00',
+            ...(entries.length ? {extras: Object.fromEntries(entries)} : {}),
+          };
+        });
+        const size = sizesRef.current[lotNumber] ?? '7';
+        if (!/^\d+(?:\.\d{1,2})?$/.test(size) || Number(size) < 1 || Number(size) > 100) {
+          throw new Error(`El tamaño del lote ${key} debe ser un número entre 1 y 100 pt.`);
+        }
+        kept[lotNumber] = normalized;
+        keptSizes[lotNumber] = size;
+        if (JSON.stringify(normalized) === (baseline.current[lotNumber] ?? '[]') && size === (sizeBaseline.current[lotNumber] ?? '7')) continue;
+        const updated = await api.request<Expedient>(`/api/v1/licitaciones/${record.id}/lotes/${key}`, {
+          method: 'PUT', ifMatch: latest().version, body: {items: normalized, tamano_tabla: size},
+        });
+        baseline.current[lotNumber] = JSON.stringify(normalized);
+        sizeBaseline.current[lotNumber] = size;
+        saved(updated);
+      }
+      pricingStyle.current = currentStyle;
+      setDrafts(kept);
+      setSizes(keptSizes);
+      return true;
+    } catch (reason) {
+      setError(message(reason));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
   useUnsavedChanges(dirty, busy, save, 40);
   if (!valid) return <p>Define la cantidad de lotes y el estilo en la pestaña Variables para preparar la oferta.</p>;
   if (changesDdpPricing(savedStyle,style)) return <p>Guarda el cambio de estilo en Variables antes de ingresar los precios DDP. Se solicitará confirmación para descartar los ítems anteriores.</p>;
