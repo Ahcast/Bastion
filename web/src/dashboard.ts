@@ -10,10 +10,10 @@ export interface QuoteDashboardRow { id: number; quote_number: string | null; cl
 export type ProcessDashboard = DashboardBase<ProcessDashboardRow, { active: number; marked: number; entities: number; today: number }>;
 export type QuoteDashboard = DashboardBase<QuoteDashboardRow, { total: number; amount: string; without_total: number }>;
 export interface OrderDashboardRow { id: number; n_orders: string; client_name: string; order_date: string; status: string; total: string }
-export interface InvoiceDashboardRow { id: number; order_number: string; client_name: string; invoice_date: string; status: string; total: string | null; balance: string | null }
+export interface InvoiceDashboardRow { id: number; invoice_number: string | null; order_number: string; client_name: string; invoice_date: string; status: string; total: string | null; balance: string | null }
 export interface ExpenseDashboardRow { id: number; invoice_number: string; expense_date: string; provider: string; currency: string; total: string }
 export type OrderDashboard = DashboardBase<OrderDashboardRow, { total: number; amount: string }>;
-export type InvoiceDashboard = DashboardBase<InvoiceDashboardRow, { total: number; amount: string; without_total: number }>;
+export type InvoiceDashboard = DashboardBase<InvoiceDashboardRow, { total: number; amount: string; balance: string; without_total: number }>;
 export type ExpenseDashboard = DashboardBase<ExpenseDashboardRow, { total: number; currencies: { currency: string; amount: string }[] }>;
 export type ModuleDashboard = ProcessDashboard | QuoteDashboard | OrderDashboard | InvoiceDashboard | ExpenseDashboard;
 

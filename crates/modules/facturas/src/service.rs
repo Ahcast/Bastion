@@ -36,6 +36,7 @@ struct InvoiceDashboardState {
 #[derive(serde::Serialize, sqlx::FromRow)]
 struct InvoiceDashboardRow {
     id: u64,
+    invoice_number: Option<String>,
     order_number: String,
     client_name: String,
     invoice_date: String,
@@ -45,14 +46,18 @@ struct InvoiceDashboardRow {
 }
 fn invoice_dashboard_query(select: &str, window: &DashboardWindow) -> QueryBuilder<MySql> {
     let mut query = QueryBuilder::new(select.to_owned());
-    query.push(" FROM facturas_drafts WHERE deleted_at IS NULL");
+    invoice_dashboard_filter(&mut query, window);
+    query
+}
+
+fn invoice_dashboard_filter(query: &mut QueryBuilder<MySql>, window: &DashboardWindow) {
+    query.push(" FROM facturas_drafts WHERE deleted_at IS NULL AND status='Enviado' AND CAST(JSON_UNQUOTE(JSON_EXTRACT(calculation_json,'$.balance')) AS DECIMAL(50,2))>0");
     if let Some(from) = window.from {
         query.push(" AND invoice_date>=").push_bind(from);
     }
     if let Some(until) = window.until {
         query.push(" AND invoice_date<").push_bind(until);
     }
-    query
 }
 
 #[path = "actions.rs"]
@@ -254,8 +259,9 @@ impl InvoiceService {
         let window = period.window(now)?;
         let mut tx = self.begin(actor, "ver").await?;
         let total_sql = "JSON_UNQUOTE(JSON_EXTRACT(calculation_json,'$.totals.total'))";
+        let balance_sql = "JSON_UNQUOTE(JSON_EXTRACT(calculation_json,'$.balance'))";
         let metrics = invoice_dashboard_query(
-            &format!("SELECT COUNT(*) AS total,COUNT({total_sql}) AS valued,CAST(COALESCE(SUM(CAST({total_sql} AS DECIMAL(50,2))),0) AS CHAR) AS amount"),
+            &format!("SELECT COUNT(*) AS total,COUNT({total_sql}) AS valued,CAST(COALESCE(SUM(CAST({total_sql} AS DECIMAL(50,2))),0) AS CHAR) AS amount,CAST(COALESCE(SUM(CAST({balance_sql} AS DECIMAL(50,2))),0) AS CHAR) AS balance"),
             &window,
         )
         .build()
@@ -264,6 +270,7 @@ impl InvoiceService {
         let total: i64 = metrics.try_get("total")?;
         let valued: i64 = metrics.try_get("valued")?;
         let amount: String = metrics.try_get("amount")?;
+        let balance: String = metrics.try_get("balance")?;
         let mut states =
             invoice_dashboard_query("SELECT status AS label,COUNT(*) AS count", &window);
         states.push(" GROUP BY status ORDER BY status LIMIT 20");
@@ -273,14 +280,9 @@ impl InvoiceService {
             .await?;
         let mut chart = QueryBuilder::<MySql>::new("SELECT DATE_FORMAT(invoice_date,");
         chart.push_bind(period.sql_format()).push(format!(
-            ") AS bucket,COUNT(*) AS count,CAST(COALESCE(SUM(CAST({total_sql} AS DECIMAL(50,2))),0) AS CHAR) AS amount FROM facturas_drafts WHERE deleted_at IS NULL"
+            ") AS bucket,COUNT(*) AS count,CAST(COALESCE(SUM(CAST({balance_sql} AS DECIMAL(50,2))),0) AS CHAR) AS amount"
         ));
-        if let Some(from) = window.from {
-            chart.push(" AND invoice_date>=").push_bind(from);
-        }
-        if let Some(until) = window.until {
-            chart.push(" AND invoice_date<").push_bind(until);
-        }
+        invoice_dashboard_filter(&mut chart, &window);
         chart.push(" GROUP BY bucket ORDER BY bucket LIMIT 121");
         let mut points = chart
             .build_query_as::<DashboardPoint>()
@@ -289,7 +291,7 @@ impl InvoiceService {
         let chart_truncated = points.len() > 120;
         points.truncate(120);
         let points = window.fill_series(points, true)?;
-        let recent = invoice_dashboard_query("SELECT id,order_number,client_name,CAST(invoice_date AS CHAR) AS invoice_date,status,JSON_UNQUOTE(JSON_EXTRACT(calculation_json,'$.totals.total')) AS total,JSON_UNQUOTE(JSON_EXTRACT(calculation_json,'$.balance')) AS balance", &window)
+        let recent = invoice_dashboard_query("SELECT id,invoice_number,order_number,client_name,CAST(invoice_date AS CHAR) AS invoice_date,status,JSON_UNQUOTE(JSON_EXTRACT(calculation_json,'$.totals.total')) AS total,JSON_UNQUOTE(JSON_EXTRACT(calculation_json,'$.balance')) AS balance", &window)
             .push(" ORDER BY invoice_date DESC,id DESC LIMIT 8")
             .build_query_as::<InvoiceDashboardRow>()
             .fetch_all(&mut *tx)
@@ -298,7 +300,7 @@ impl InvoiceService {
         Ok(serde_json::json!({
             "window": window,
             "as_of": now.to_rfc3339(),
-            "metrics": {"total": total, "amount": amount, "without_total": total - valued},
+            "metrics": {"total": total, "amount": amount, "balance": balance, "without_total": total - valued},
             "series": points,
             "chart_truncated": chart_truncated,
             "distribution": states,

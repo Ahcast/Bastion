@@ -17,7 +17,7 @@ const common = { window: { period: 'month' as const, from: '2026-10-01', until: 
 const processes: ProcessDashboard = { ...common, metrics: { active: 2, marked: 1, entities: 2, today: 1 }, distribution: [{ label: 'Hoy', count: 1 }, { label: 'Mañana', count: 1 }], series: [{ bucket: '2026-10-23', count: 1 }, { bucket: '2026-10-24', count: 1 }], recent: [{ proceso_id: 'p1', expediente: 'EXP-REAL', entidad: 'Entidad sintética', resumen_corto: 'Equipo de red', fecha_recepcion: '2026-10-23T22:00:00Z', marked: true }] };
 const quotes: QuoteDashboard = { ...common, metrics: { total: 1, amount: '115.00', without_total: 0 }, distribution: [{ label: 'Borrador', count: 1 }], series: [{ bucket: '2026-10-23', count: 1, amount: '115.00' }], recent: [{ id: 1, quote_number: 'COT-000001', client_name: '<script>cliente</script>', quote_date: '2026-10-23', status: 'Borrador', total: '115.00' }] };
 const orders: OrderDashboard = { ...common, metrics: { total: 1, amount: '200.00' }, distribution: [{ label: 'Pendiente', count: 1 }], series: [{ bucket: '2026-10-23', count: 1, amount: '200.00' }], recent: [{ id: 2, n_orders: 'OC-2', client_name: 'Cliente OC', order_date: '2026-10-23', status: 'Pendiente', total: '200.00' }] };
-const invoices: InvoiceDashboard = { ...common, metrics: { total: 1, amount: '150.00', without_total: 0 }, distribution: [{ label: 'Borrador', count: 1 }], series: [{ bucket: '2026-10-23', count: 1, amount: '150.00' }], recent: [{ id: 3, order_number: 'FAC-3', client_name: 'Cliente factura', invoice_date: '2026-10-23', status: 'Borrador', total: '150.00', balance: '150.00' }] };
+const invoices: InvoiceDashboard = { ...common, metrics: { total: 1, amount: '150.00', balance: '50.00', without_total: 0 }, distribution: [{ label: 'Enviado', count: 1 }], series: [{ bucket: '2026-10-23', count: 1, amount: '50.00' }], recent: [{ id: 3, order_number: 'OC-9', invoice_number: 'FAC-3', client_name: 'Cliente factura', invoice_date: '2026-10-23', status: 'Enviado', total: '150.00', balance: '50.00' }] };
 const expenses: ExpenseDashboard = { ...common, metrics: { total: 1, currencies: [{ currency: 'HNL', amount: '80.00' }] }, distribution: [{ label: 'Proveedor A', count: 1 }], series: [{ bucket: '2026-10-23', count: 1 }], recent: [{ id: 4, invoice_number: 'G-4', expense_date: '2026-10-23', provider: 'Proveedor A', currency: 'HNL', total: '80.00' }] };
 test('dashboard money stays exact and Honduras dates never shift date-only documents', () => {
   assert.equal(cents('0.01'), 1n); assert.equal(cents('1.5'), 150n);
@@ -28,6 +28,18 @@ test('dashboard money stays exact and Honduras dates never shift date-only docum
   assert.equal(chartPercent(0n, 10n), 0); assert.equal(chartPercent(10n, 10n), 100);
   assert.equal(chartPercent(1n, 99999999999999999999n), .5);
   assert.equal(dashboardDate('2026-10-23'), dashboardDate('2026-10-23T12:00:00Z'));
+});
+test('invoice dashboard shows outstanding balance separately from invoice total and uses the fiscal number', () => {
+  const markup = renderToStaticMarkup(<DashboardContent area={areas[3]!} data={invoices} />);
+  assert.ok(markup.includes('Saldo pendiente'));
+  assert.ok(markup.includes('L 50.00'));
+  assert.ok(markup.includes('L 150.00'));
+  assert.ok(markup.includes('FAC-3'));
+  assert.ok(!markup.includes('OC-9'));
+  assert.ok(!markup.includes('Borradores'));
+  const empty = renderToStaticMarkup(<DashboardContent area={areas[3]!} data={{ ...invoices, metrics: { total: 0, amount: '0.00', balance: '0.00', without_total: 0 }, recent: [], distribution: [], series: [] }} />);
+  assert.ok(empty.includes('L 0.00'));
+  assert.ok(!empty.includes('FAC-3'));
 });
 test('real results, empty results, missing prices and escaped customer names are distinct', () => {
   const markup = renderToStaticMarkup(<DashboardContent area={areas[1]!} data={quotes} />);

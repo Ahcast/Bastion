@@ -1,4 +1,4 @@
-use bastion_core::{CoreError, CoreService, Database};
+use bastion_core::{CoreError, CoreService, DashboardPeriod, Database};
 use bastion_facturas::{InvoiceFilter, InvoiceInput, InvoiceService, PaymentInput, PaymentTerm};
 use sqlx::mysql::MySqlPoolOptions;
 
@@ -100,6 +100,18 @@ async fn mysql57_invoice_actions_numbering_payments_documents_and_preserved_orig
     assert_ne!(sent_a.invoice_number, sent_b.invoice_number);
     assert_eq!(sent_a.status, "Enviado");
     assert_eq!(sent_a.version, 2);
+    let dashboard = invoices.dashboard(2, DashboardPeriod::All).await.unwrap();
+    assert_eq!(dashboard["metrics"]["total"], 2);
+    assert_eq!(dashboard["metrics"]["amount"], "215.00");
+    assert_eq!(dashboard["metrics"]["balance"], "215.00");
+    assert_eq!(
+        dashboard["recent"][0]["invoice_number"],
+        serde_json::json!(sent_b.invoice_number)
+    );
+    assert!(matches!(
+        invoices.dashboard(3, DashboardPeriod::All).await,
+        Err(CoreError::Forbidden)
+    ));
     assert_eq!(
         invoices
             .mark_sent(1, a.id, 1, "invoice-actions-send-a")
@@ -149,6 +161,37 @@ async fn mysql57_invoice_actions_numbering_payments_documents_and_preserved_orig
     assert_eq!(paid_b.unwrap().payments.len(), 1);
     assert_eq!(paid.calculation.balance, "75.00");
     assert_eq!(paid.status, "Enviado");
+    let dashboard = invoices.dashboard(2, DashboardPeriod::All).await.unwrap();
+    assert_eq!(dashboard["metrics"]["total"], 2);
+    assert_eq!(dashboard["metrics"]["amount"], "215.00");
+    assert_eq!(dashboard["metrics"]["balance"], "175.00");
+    assert_eq!(dashboard["series"][0]["amount"], "175.00");
+    assert_eq!(dashboard["series"][0]["count"], 2);
+    assert_eq!(
+        dashboard["distribution"],
+        serde_json::json!([{"label":"Enviado","count":2}])
+    );
+    // A future document is outside both current windows, but still in All.
+    sqlx::query("UPDATE facturas_drafts SET invoice_date='9999-01-01' WHERE id=?")
+        .bind(b.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for period in [DashboardPeriod::Month, DashboardPeriod::Year] {
+        let dashboard = invoices.dashboard(2, period).await.unwrap();
+        assert!(
+            !dashboard["recent"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["id"] == b.id)
+        );
+    }
+    sqlx::query("UPDATE facturas_drafts SET invoice_date='2026-10-22' WHERE id=?")
+        .bind(b.id)
+        .execute(&pool)
+        .await
+        .unwrap();
     assert!(matches!(
         invoices
             .add_payment(1, a.id, 2, "invoice-actions-payment-1", payment("41"))
@@ -167,6 +210,27 @@ async fn mysql57_invoice_actions_numbering_payments_documents_and_preserved_orig
         .unwrap();
     assert_eq!(paid.status, "Pagado");
     assert_eq!(paid.calculation.balance, "0.00");
+    let dashboard = invoices.dashboard(2, DashboardPeriod::All).await.unwrap();
+    assert_eq!(dashboard["metrics"]["total"], 1);
+    assert_eq!(dashboard["metrics"]["balance"], "100.00");
+    assert_eq!(dashboard["recent"][0]["id"], b.id);
+    // Even a soft-deleted issued row must not leak into any dashboard section.
+    sqlx::query("UPDATE facturas_drafts SET deleted_at=UTC_TIMESTAMP(6) WHERE id=?")
+        .bind(b.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let dashboard = invoices.dashboard(2, DashboardPeriod::All).await.unwrap();
+    assert_eq!(dashboard["metrics"]["total"], 0);
+    assert_eq!(dashboard["metrics"]["balance"], "0.00");
+    assert_eq!(dashboard["recent"], serde_json::json!([]));
+    assert_eq!(dashboard["distribution"], serde_json::json!([]));
+    assert_eq!(dashboard["series"], serde_json::json!([]));
+    sqlx::query("UPDATE facturas_drafts SET deleted_at=NULL WHERE id=?")
+        .bind(b.id)
+        .execute(&pool)
+        .await
+        .unwrap();
     assert_eq!(paid.calculation.paid_total, "115.00");
     assert_eq!(paid.payments.len(), 2);
     assert!(matches!(

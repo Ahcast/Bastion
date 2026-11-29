@@ -339,3 +339,8 @@ Por autorización de Marco se actualizó el backend a `71d210c`, se comprobó co
 ## Menú lateral automático — 2026-11-28
 
 El menú inicia oculto en computadora y celular y se cierra al seleccionar un módulo. El botón ☰ permite abrirlo nuevamente. Se conservan permisos, guardas de cambios sin guardar y enlaces en nuevas pestañas. Ver [comportamiento del menú](14-navegacion-web.md#menú-lateral-automático--2026-11-28).
+
+
+## Inicio: facturas con saldo pendiente — 2026-11-29
+
+A solicitud del propietario se sustituye el indicador obsoleto «Borradores de factura». El conteo anterior incluía todos los estados y estaba mal rotulado. El resumen ahora considera únicamente facturas emitidas no eliminadas con saldo mayor que cero, respetando fecha/período y permisos. Presenta saldo por cobrar y número fiscal. [Contrato del dashboard](16-dashboard-modulos.md). No requiere migraciones ni modifica facturas o pagos.
