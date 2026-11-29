@@ -3,8 +3,17 @@
 .order-filters input,.order-filters select{padding:8px 9px;font-size:13px}
 .order-filters .actions{grid-column:auto;align-items:end;flex-wrap:nowrap}
 .order-filters .actions button{padding:7px 10px;font-size:12px;white-space:nowrap}
-.order-list .table-wrap{border:0;border-top:1px solid var(--ink);background:var(--panel)}
-.order-list table{min-width:900px}
+/* The orders list uses the main column, including space freed by the sidebar. */
+.content:has(.order-list){max-width:none}
+.order-list{width:100%;min-width:0}
+.order-list .table-wrap{width:100%;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;border:0;border-top:1px solid var(--ink);background:var(--panel)}
+.order-list .core-table{display:table;width:100%;min-width:900px}
+.order-list .core-table thead{display:table-header-group;position:static;clip-path:none;width:auto;height:auto;overflow:visible}
+.order-list .core-table tbody{display:table-row-group;width:auto}
+.order-list .core-table tr{display:table-row;width:auto}
+.order-list .core-table tr+tr{border-top:0}
+.order-list .core-table td{display:table-cell}
+.order-list .core-table td::before{content:none}
 .order-list th{background:transparent;font:500 10px/1.5 var(--mono);padding:10px 12px;border-bottom:1px solid var(--ink);color:var(--muted)}
 .order-list td{padding:13px 12px;font-size:14px;vertical-align:middle;border-bottom:1px solid var(--line)}
 .order-list tr:hover td{background:var(--accent-dim)}
@@ -37,7 +46,7 @@
 .order-totals dt,.order-totals dd{min-width:0;overflow-wrap:anywhere}
 @media(max-width:1280px){.order-general-fields{grid-template-columns:repeat(3,minmax(0,1fr))}.order-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.order-filters .actions{grid-column:1/-1}}
 @media(max-width:1150px){.order-general-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.order-items-table,.order-items-table tbody{display:block;width:100%}.order-items-table colgroup{display:none}.order-items-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.order-items-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:16px;border-bottom:1px solid var(--line)}.order-items-table tr:last-child{border-bottom:0}.order-items-table td{display:block;padding:0;border:0;min-width:0}.order-items-table td>label{display:grid;gap:5px}.order-items-table td>label>span{position:static;width:auto;height:auto;overflow:visible;clip-path:none;font-size:11px;color:var(--muted)}.order-items-table .quote-item-description{display:block;grid-column:1/-1}.order-items-table .quote-item-remove{text-align:right;align-self:end}.order-items-table .quote-remove{min-width:44px;min-height:44px}.order-items-table td>.order-tax{display:flex;justify-content:flex-start}.order-items-table td>.order-tax>span{position:static;width:auto;height:auto;overflow:visible;clip-path:none}}
-@media(max-width:640px){.order-filters{grid-template-columns:minmax(0,1fr);gap:12px}.order-filters .actions{grid-column:auto;display:grid;grid-template-columns:1fr 1fr}.order-filters .actions button{white-space:normal}.order-list{margin-top:24px}.order-list .core-table{min-width:0}.order-list td:nth-child(5){text-align:left}.order-list .core-table td{padding:9px 12px;align-items:center}.order-general-fields{gap:14px 12px}.order-general-fields>.order-reference{grid-column:1/-1}.order-items-table tr{padding:14px;gap:14px 12px}.order-expense{grid-template-columns:minmax(0,1fr)}.order-expense .quote-remove{justify-self:end}.order-editor .quote-save button{width:100%}}
+@media(max-width:640px){.order-filters{grid-template-columns:minmax(0,1fr);gap:12px}.order-filters .actions{grid-column:auto;display:grid;grid-template-columns:1fr 1fr}.order-filters .actions button{white-space:normal}.order-list{margin-top:24px}.order-list td:nth-child(5){text-align:left}.order-list .core-table td{padding:9px 12px;align-items:center}.order-general-fields{gap:14px 12px}.order-general-fields>.order-reference{grid-column:1/-1}.order-items-table tr{padding:14px;gap:14px 12px}.order-expense{grid-template-columns:minmax(0,1fr)}.order-expense .quote-remove{justify-self:end}.order-editor .quote-save button{width:100%}}
 @media(max-width:390px){.order-totals dl>div{flex-wrap:wrap;gap:4px 12px}.order-totals dd{margin-left:auto;text-align:right}}
 
 .order-supplier{position:relative;min-width:0}.order-supplier input{width:100%;padding-right:26px}.order-supplier-clear{position:absolute;right:3px;top:3px;padding:4px 6px;min-width:24px;border:0;background:transparent}.order-supplier-popup{z-index:8;max-height:300px;overflow:auto;background:var(--panel);border:1px solid var(--ink);box-shadow:var(--shadow);padding:6px;font-size:12px}.order-supplier-popup [role=listbox]{display:grid}.order-supplier-popup [role=option]{text-align:left;border:0;padding:9px;background:transparent;overflow-wrap:anywhere}.order-supplier-popup [role=option]:hover,.order-supplier-popup [aria-selected=true]{background:var(--accent-dim)}.order-supplier-popup p{margin:8px}.order-supplier-popup .actions{align-items:center;margin-top:6px}

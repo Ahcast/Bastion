@@ -37,3 +37,11 @@ El listado combina búsqueda, nombre parcial del cliente, fecha desde/hasta incl
 Cada listado conserva por separado los filtros aplicados y la página en sessionStorage, por usuario y pestaña. Se restauran al volver de un documento, cambiar de módulo o recargar durante la sesión. Los cambios de campos sin aplicar no sustituyen la selección guardada. Cerrar sesión o perder la autenticación limpia esta memoria; si el navegador bloquea almacenamiento, se conserva únicamente mientras el listado permanece montado. Es una mejora solicitada, no una regla inferida de CastilloIT.
 
 Despliegue de filtros verificado el 2026-11-16: backend `0f34a85` y frontend `f3afc6a` (descendiente que conserva el cambio), ambos con CI aprobado. Recuperación de filtros y página comprobada en las pruebas del frontend; condiciones combinadas e inclusivas verificadas en MySQL 5.7. Sin migraciones; rutas públicas y artifacts verificados. Véase docs/09-despliegue.md.
+
+## Ancho del listado y desplazamiento interno — 2026-11-28
+
+El límite compartido de 1600 px del contenedor principal dejaba espacio sin aprovechar en monitores anchos. Solo cuando contiene el listado de Órdenes, ese contenedor usa todo el ancho de la columna principal, conservando su padding y el espacio del menú lateral. El editor y los demás módulos conservan sus límites anteriores.
+
+La tabla conserva sus siete columnas y encabezados también en móvil, con un ancho mínimo de 900 px y desplazamiento horizontal dentro de su contenedor. Se anula únicamente para este listado la conversión compartida a tarjetas. No se oculta el desbordamiento de la página para disimular problemas de ancho. Acciones conserva su portal al body y su reposicionamiento al desplazar la tabla.
+
+La prueba Chromium `web/qa/order-table.cjs` usa respuestas sintéticas locales, mide el ancho del documento, contenedor y tabla y comprueba que Acciones esté fuera del contenedor y dentro del viewport. Requiere un frontend construido, playwright-core disponible en NODE_PATH y Chrome instalado (QA_CHROME permite indicar su ubicación). Cubre de 320 a 2560 px, menú lateral abierto y contraído, navegación móvil y desplazamiento horizontal, con capturas y mediciones en .tools/order-table-width/qa.
