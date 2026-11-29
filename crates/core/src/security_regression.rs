@@ -1,5 +1,24 @@
 use super::*;
 
+#[test]
+fn deeply_nested_blob_origin_is_opaque_without_recursive_stack_growth() {
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let nested = format!("{}https://example.invalid/resource", "blob:".repeat(10_000));
+            let parsed = url::Url::parse(&nested).unwrap();
+            assert_eq!(parsed.origin().ascii_serialization(), "null");
+            let ordinary = url::Url::parse("blob:https://example.invalid/resource").unwrap();
+            assert_eq!(
+                ordinary.origin().ascii_serialization(),
+                "https://example.invalid"
+            );
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 fn otp(secret: &str) -> String {
     let key = BASE32_NOPAD.decode(secret.as_bytes()).unwrap();
     let mut mac = <HmacSha1 as Mac>::new_from_slice(&key).unwrap();

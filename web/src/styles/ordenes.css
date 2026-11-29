@@ -5,9 +5,9 @@
 .order-filters .actions button{padding:7px 10px;font-size:12px;white-space:nowrap}
 /* The orders list uses the main column, including space freed by the sidebar. */
 .content:has(.order-list){max-width:none}
-.order-list{width:100%;min-width:0}
+.order-list{width:100%;min-width:0;container:order-list/inline-size}
 .order-list .table-wrap{width:100%;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;border:0;border-top:1px solid var(--ink);background:var(--panel)}
-.order-list .core-table{display:table;width:100%;min-width:900px}
+.order-list .core-table{display:table;width:100%;min-width:680px}
 .order-list .core-table thead{display:table-header-group;position:static;clip-path:none;width:auto;height:auto;overflow:visible}
 .order-list .core-table tbody{display:table-row-group;width:auto}
 .order-list .core-table tr{display:table-row;width:auto}
@@ -19,10 +19,15 @@
 .order-list tr:hover td{background:var(--accent-dim)}
 .order-list .quote-status[data-state="Listo"],.order-list .quote-status[data-state="Entregado"]{color:var(--ok)}
 .order-list .quote-status[data-state="Listo"]::before,.order-list .quote-status[data-state="Entregado"]::before{background:var(--ok)}
-.order-list td:nth-child(1),.order-list td:nth-child(2),.order-list td:nth-child(4),.order-list td:nth-child(5){white-space:nowrap}
+.order-list td:nth-child(-n+3){white-space:normal;overflow-wrap:anywhere}
+.order-list .quote-number{white-space:normal;overflow-wrap:anywhere}
+.order-list .quote-list-client{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.order-list td:nth-child(4),.order-list td:nth-child(5){white-space:nowrap}
+.order-list .document-list-filters .actions{grid-column:1/-1;flex-wrap:wrap}
 .order-list td:nth-child(5),.order-list th:nth-child(5){text-align:right}
 .order-list td:last-child{min-width:110px}
 .order-list td:last-child button{padding:6px 9px;font-size:12px}
+@container order-list (max-width:900px){.order-list th,.order-list td{padding-left:8px;padding-right:8px}.order-list td{font-size:13px}}
 .order-editor{min-width:0}
 .order-editor input,.order-editor textarea,.order-editor select{min-width:0}
 .order-general-fields{grid-template-columns:minmax(140px,.9fr) minmax(200px,1.5fr) minmax(130px,.8fr) minmax(180px,1.2fr) repeat(2,minmax(145px,.9fr)) minmax(180px,1.1fr)}
