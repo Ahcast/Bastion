@@ -41,6 +41,9 @@ async function main() {
       });
       await page.goto(`http://127.0.0.1:${server.address().port}/ordenes-compra`);
       await page.locator('.order-list tbody tr').first().waitFor();
+      if (width > 800 && await page.getByRole('button', { name: 'Mostrar menú lateral', exact: true }).isVisible()) {
+        await page.getByRole('button', { name: 'Mostrar menú lateral', exact: true }).click();
+      }
       const check = async sidebar => {
         const dimensions = await page.evaluate(() => {
           const main = document.querySelector('.main'), content = document.querySelector('.content'), wrapper = document.querySelector('.order-list .table-wrap'), table = wrapper.querySelector('table');
