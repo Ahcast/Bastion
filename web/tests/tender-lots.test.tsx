@@ -41,6 +41,29 @@ const access: Access = { is_system_administrator:true, modules:[], permissions:[
 const record: Expedient = { id: 7, name:'', version:1, state:'borrador', forms:[], variables:[{key:'lotes', label:'Lotes', kind:'integer', value:'2'}, {key:'stylo', label:'Estilo', kind:'text', value:'bid'}] };
 const item = {descripcion:'Equipo', pais_origen:'China', fecha_entrega:'30 días', cantidad:'2.5', unidad:'und', transporte:'10.00', precio_unitario:'100.00'};
 
+test('incomplete economic items save and reopen with their empty fields intact', async () => {
+  let stored: unknown[] = [];
+  const writes: RequestInit[] = [];
+  const api = new ApiClient('https://example.test', async (_url, init = {}) => {
+    if (init.method === 'PUT') { writes.push(init); stored = JSON.parse(String(init.body)).items; return Response.json({...record,version:2}); }
+    return Response.json({numero:1,items:stored,total:'0.00',version:1});
+  });
+  const container=document.createElement('div');document.body.append(container);let root=createRoot(container);
+  const render = async () => act(async()=>root.render(<NavigationGuardProvider><CoreContext.Provider value={{api,access,notify:()=>{}}}><TenderLots record={record} editable saved={()=>{}} /></CoreContext.Provider></NavigationGuardProvider>));
+  try {
+    await render();
+    await act(async()=>container.querySelector<HTMLButtonElement>('form .actions button[type=button]')!.click());
+    assert.equal(container.querySelectorAll('tbody [required]').length,0);
+    await act(async()=>container.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+    assert.equal(writes.length,1);
+    assert.deepEqual(stored,[{descripcion:'',pais_origen:'',fecha_entrega:'',cantidad:'',unidad:'',transporte:'0.00',precio_unitario:''}]);
+    await act(async()=>root.unmount()); root=createRoot(container); await render();
+    assert.equal(container.querySelectorAll('tbody tr').length,1);
+    assert.equal(container.querySelector<HTMLTextAreaElement>('tbody textarea')!.value,'');
+    assert.ok(container.textContent?.includes('Total provisional'));
+  } finally {await act(async()=>root.unmount());container.remove();}
+});
+
 test('custom columns belong to the expediente and retain item values when hidden', async () => {
   let current = record;
   const writes: {path:string; body:Record<string,unknown>}[] = [];

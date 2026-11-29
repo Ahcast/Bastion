@@ -91,9 +91,6 @@ export default function TenderLots({ record, latest = () => record, onDraftInfo,
           continue;
         }
         const value = currentDrafts[lotNumber] ?? [];
-        if (value.some(item => basicPriceKeys.some(field => !String(item[field as Exclude<keyof Item, 'extras'>] ?? '').trim()))) {
-          throw new Error(`Completa los datos básicos de los ítems del lote ${key}. Los campos ocultos se editan desde «Datos básicos».`);
-        }
         const normalized = value.map(item => {
           const {extras, ...fields} = item;
           const entries = Object.entries(extras ?? {}).filter(([extraKey]) => declaredKeys.has(extraKey));
@@ -150,19 +147,19 @@ export default function TenderLots({ record, latest = () => record, onDraftInfo,
             }} /></label></td>;
             const field = key as Exclude<keyof Item, 'extras'>;
             const update = (value: string) => change(index, field, value);
-            return <td key={key} className={key === 'descripcion' ? 'quote-item-description' : undefined}><label><span>{key === 'precio_unitario' && style === 'jica' ? 'Precio unitario DDP' : column.label}</span>{key === 'descripcion' ? <textarea required value={item.descripcion} onChange={event => update(event.target.value)} /> : <input required readOnly={key === 'transporte' && style !== 'bid'} value={key === 'transporte' && style !== 'bid' ? '0.00' : item[field]} inputMode={['cantidad', 'precio_unitario', 'transporte'].includes(key) ? 'decimal' : 'text'} onChange={event => update(event.target.value)} />}</label></td>;
+            return <td key={key} className={key === 'descripcion' ? 'quote-item-description' : undefined}><label><span>{key === 'precio_unitario' && style === 'jica' ? 'Precio unitario DDP' : column.label}</span>{key === 'descripcion' ? <textarea value={item.descripcion} onChange={event => update(event.target.value)} /> : <input readOnly={key === 'transporte' && style !== 'bid'} value={key === 'transporte' && style !== 'bid' ? '0.00' : item[field]} inputMode={['cantidad', 'precio_unitario', 'transporte'].includes(key) ? 'decimal' : 'text'} onChange={event => update(event.target.value)} />}</label></td>;
           })}
           <td><button type="button" onClick={() => setItems(current => current.filter((_, i) => i !== index))}>Quitar</button>
             {hiddenBasics.length > 0 && <details><summary>Datos básicos</summary>{hiddenBasics.map(column => {
               const field = column.key as Exclude<keyof Item, 'extras'>;
               return <label key={field}>{column.label}{field === 'descripcion'
-                ? <textarea aria-required="true" aria-label={`${column.label} oculto del ítem ${index + 1}`} value={item.descripcion} onChange={event => change(index, field, event.target.value)} />
-                : <input aria-required="true" inputMode={['cantidad', 'precio_unitario'].includes(field) ? 'decimal' : 'text'} aria-label={`${column.label} oculto del ítem ${index + 1}`} value={item[field]} onChange={event => change(index, field, event.target.value)} />}</label>;
+                ? <textarea aria-label={`${column.label} oculto del ítem ${index + 1}`} value={item.descripcion} onChange={event => change(index, field, event.target.value)} />
+                : <input inputMode={['cantidad', 'precio_unitario'].includes(field) ? 'decimal' : 'text'} aria-label={`${column.label} oculto del ítem ${index + 1}`} value={item[field]} onChange={event => change(index, field, event.target.value)} />}</label>;
             })}</details>}
           </td>
         </tr>)}</tbody>
       </table></div>
-      <div className="actions"><button type="button" onClick={() => setItems(current => [...current,emptyItem()])}>Añadir ítem</button><button className="primary" type="submit" disabled={!dirty || configChanged}>{busy ? 'Guardando…' : 'Guardar lote'}</button></div>{configChanged && <p>Usa «Guardar expediente» para guardar el estilo, la cantidad de lotes y los ítems juntos.</p>}<p>Total guardado del lote: L {result.data?.numero === number ? result.data.total : '0.00'} · {style === 'jica' ? 'DDP: incluye ISV y transporte' : 'ISV 15 %'}</p></fieldset></form>}
+      <div className="actions"><button type="button" onClick={() => setItems(current => [...current,emptyItem()])}>Añadir ítem</button><button className="primary" type="submit" disabled={!dirty || configChanged}>{busy ? 'Guardando…' : 'Guardar lote'}</button></div>{configChanged && <p>Usa «Guardar expediente» para guardar el estilo, la cantidad de lotes y los ítems juntos.</p>}<p>Puedes guardar la oferta incompleta y continuar luego. El PDF requiere completar los datos de los productos.</p><p>Total provisional guardado del lote: L {result.data?.numero === number ? result.data.total : '0.00'} · {style === 'jica' ? 'DDP: incluye ISV y transporte' : 'ISV 15 %'}</p></fieldset></form>}
   </section>;
 }
 

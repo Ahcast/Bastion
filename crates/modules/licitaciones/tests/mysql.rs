@@ -859,4 +859,55 @@ async fn mysql57_tenders_snapshots_permissions_races_receipts_and_deletion() {
             .any(|form| form.id == economic.id)
     );
     assert!(tenders.detail(1, draft.id).await.unwrap().forms.is_empty());
+    // A separate expediente verifies draft persistence without altering the
+    // complete PDF/job lifecycle above.
+    let partial = tenders.create(1, "incomplete-lot-test-01").await.unwrap();
+    let partial = tenders
+        .save_global_variables(
+            1,
+            partial.id,
+            partial.version,
+            GlobalVariablesInput {
+                variables: vec![
+                    GlobalVariable {
+                        key: "lotes".into(),
+                        label: "Lotes".into(),
+                        kind: VariableKind::Integer,
+                        value: Some(serde_json::json!("1")),
+                    },
+                    GlobalVariable {
+                        key: "stylo".into(),
+                        label: "Estilo".into(),
+                        kind: VariableKind::Text,
+                        value: Some(serde_json::json!("bid")),
+                    },
+                ],
+            },
+            false,
+        )
+        .await
+        .unwrap();
+    let input = LotInput {
+        items: vec![LotItem {
+            extras: Default::default(),
+            descripcion: "Equipo pendiente".into(),
+            pais_origen: "".into(),
+            fecha_entrega: "".into(),
+            cantidad: "".into(),
+            unidad: "".into(),
+            transporte: "".into(),
+            precio_unitario: "".into(),
+        }],
+    };
+    let saved = tenders
+        .save_lot(1, partial.id, 1, partial.version, input)
+        .await
+        .unwrap();
+    let reopened = tenders.lot(1, partial.id, 1).await.unwrap();
+    assert_eq!(reopened.version, saved.version);
+    assert_eq!(reopened.total, "0.00");
+    assert_eq!(reopened.items[0].descripcion, "Equipo pendiente");
+    assert!(reopened.items[0].cantidad.is_empty());
+    assert!(reopened.items[0].precio_unitario.is_empty());
+    assert!(reopened.items[0].transporte.is_empty());
 }

@@ -74,6 +74,33 @@ fn nonempty(value: &str, max: usize) -> bool {
             .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
 }
 impl LotInput {
+    // Missing values remain empty in storage. Only a calculation copy uses
+    // placeholders so drafts can be reopened without passing PDF validation.
+    pub(crate) fn draft_total(&self, style: &str) -> Result<String, CoreError> {
+        let mut items = self.items.clone();
+        for item in &mut items {
+            for value in [
+                &mut item.descripcion,
+                &mut item.pais_origen,
+                &mut item.fecha_entrega,
+                &mut item.unidad,
+            ] {
+                if value.is_empty() {
+                    *value = "Pendiente".into();
+                }
+            }
+            for value in [
+                &mut item.cantidad,
+                &mut item.precio_unitario,
+                &mut item.transporte,
+            ] {
+                if value.is_empty() {
+                    *value = "0.00".into();
+                }
+            }
+        }
+        Self { items }.total_for_style(style)
+    }
     pub(crate) fn total_for_columns(
         &self,
         style: &str,
@@ -312,7 +339,7 @@ impl TenderService {
         let total = LotInput {
             items: items.clone(),
         }
-        .calculate_for_style(style, false)?;
+        .draft_total(style)?;
         tx.commit().await?;
         Ok(Lot {
             numero,
@@ -348,7 +375,7 @@ impl TenderService {
         let mut tx = self.begin(actor, "editar").await?;
         let exp = load(&mut tx, id).await?;
         editable(&exp, version)?;
-        input.total_for_columns(config(&exp, numero)?, exp.price_columns.as_deref())?;
+        input.draft_total(config(&exp, numero)?)?;
         sqlx::query("INSERT INTO licitaciones_lotes(expediente_id,numero,items_json,tamano_tabla) VALUES (?,?,?,COALESCE(?, '7')) ON DUPLICATE KEY UPDATE items_json=VALUES(items_json),tamano_tabla=COALESCE(?,tamano_tabla)")
             .bind(id).bind(numero).bind(serde_json::to_value(input.items).map_err(|_|CoreError::Invalid)?).bind(&tamano_tabla).bind(&tamano_tabla).execute(&mut *tx).await?;
         bump(&mut tx, actor, id, version).await?;
@@ -361,6 +388,36 @@ impl TenderService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn incomplete_drafts_preserve_blanks_but_cannot_render() {
+        for style in ["bid", "std", "jica"] {
+            let mut row = item();
+            row.descripcion.clear();
+            row.fecha_entrega.clear();
+            row.cantidad.clear();
+            row.unidad.clear();
+            row.pais_origen.clear();
+            row.precio_unitario.clear();
+            row.transporte = if style == "bid" { "" } else { "0.00" }.into();
+            let input = LotInput { items: vec![row] };
+            assert_eq!(input.draft_total(style).unwrap(), "0.00");
+            assert!(input.total_for_columns(style, None).is_err());
+            assert!(input.items[0].cantidad.is_empty());
+            assert!(input.items[0].descripcion.is_empty());
+        }
+    }
+    #[test]
+    fn draft_still_rejects_invalid_supplied_values() {
+        for value in ["-1", "abc", "1.001"] {
+            let mut row = item();
+            row.precio_unitario = value.into();
+            row.descripcion.clear();
+            assert!(LotInput { items: vec![row] }.draft_total("bid").is_err());
+        }
+        let mut row = item();
+        row.descripcion = "a".repeat(4001);
+        assert!(LotInput { items: vec![row] }.draft_total("bid").is_err());
+    }
     fn item() -> LotItem {
         LotItem {
             extras: Default::default(),
