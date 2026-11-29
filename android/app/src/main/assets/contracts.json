@@ -4911,6 +4911,78 @@
       "source": "licitaciones-adjudicaciones.openapi.yaml"
     },
     {
+      "path": "/api/v1/licitaciones/{id}/columnas-precios",
+      "method": "PUT",
+      "module": "licitaciones",
+      "title": "Editar columnas-precios",
+      "permission": "licitaciones/expedientes/editar",
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        {
+          "name": "If-Match",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^\"[1-9][0-9]*\"$"
+          }
+        },
+        {
+          "name": "X-CSRF-Token",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "body": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "columns"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "maxItems": 24,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "label",
+                "visible"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "visible": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "source": "licitaciones.openapi.yaml"
+    },
+    {
       "path": "/api/v1/licitaciones",
       "method": "GET",
       "module": "licitaciones",
@@ -5429,6 +5501,19 @@
                 },
                 "precio_unitario": {
                   "type": "string"
+                },
+                "extras": {
+                  "type": "object",
+                  "maxProperties": 24,
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^custom_[a-z0-9_]+$",
+                    "maxLength": 64
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
                 }
               }
             }
