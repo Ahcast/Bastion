@@ -33,33 +33,39 @@
   [#text(size:8pt,weight:"bold",fill:muted)[FIRMA AUTORIZADA] \ #v(10pt) #line(length:120pt,stroke:0.7pt)],
   [#text(size:8pt,weight:"bold",fill:muted)[FECHA] \ #v(10pt) #line(length:120pt,stroke:0.7pt)])
 } else { [
-#line(length: 100%, stroke: 2pt)
-#grid(columns: (150pt, 1fr), gutter: 18pt,
- if d.logo {image("logo.png",width:140pt,height:65pt,fit:"contain")} else {text(size:18pt,weight:"bold",d.company.name)},
- [#strong(d.company.name) \ RTN: #d.company.rtn \ #d.company.address \ #d.company.phone · #d.company.email])
-#v(12pt)
-#text(size:18pt,weight:"bold",title)
-#v(8pt)
-#grid(columns:(1fr,1fr),gutter:16pt,
- [#strong[Cliente:] #d.client_name \ #strong[RTN:] #d.client_rtn \ #strong[Referencia:] #d.order_number],
- [#strong[Número:] #d.number \ #strong[Fecha:] #d.date \ #strong[Estado:] #if not d.issued and d.kind == "invoice" { "Proforma" } else { d.status }])
+#let compact(value) = value.replace(regex("\s+"), " ").trim()
+#let wrap(value) = compact(value).split(" ").map(part => if part.len() <= 35 { part } else { part.clusters().join("\u{200b}") }).join(" ")
+#set par(leading:2pt,spacing:4pt)
+#line(length:100%,stroke:1pt)
+#let company = text(size:8.5pt)[#strong(wrap(d.company.name)) · #strong[RTN:] #wrap(d.company.rtn) · #wrap(d.company.address) · #wrap(d.company.phone) · #wrap(d.company.email)]
+#if d.logo {
+ grid(columns:(112pt,1fr),gutter:12pt,align:horizon,
+  image("logo.png",width:108pt,height:40pt,fit:"contain"),company)
+} else { company }
+#v(4pt)
+#grid(columns:(1fr,auto),gutter:12pt,align:horizon,
+ text(size:15pt,weight:"bold",title),
+ [#strong[Número:] #wrap(d.number) #h(8pt) #strong[Fecha:] #d.date])
+#v(4pt)
+#grid(columns:(1.6fr,1fr),gutter:12pt,
+ [#strong[Cliente:] #wrap(d.client_name)],
+ [#strong[RTN:] #wrap(d.client_rtn) · #strong[Referencia:] #wrap(d.order_number)])
 #if d.kind == "invoice" {
  let term = if d.payment_term_type == "credito" { "Crédito (" + str(d.credit_days) + " días)" } else { "Contado" }
  let discount_type = if d.discount_type == "percent" { "Porcentaje" } else { "Valor (HNL)" }
  let discount = if d.discount_type == "percent" { d.discount_value + "%" } else { money(d.discount_value) }
- let display(value) = if value == "" { "—" } else if value.len() <= 35 { value } else { value.clusters().join("\u{200b}") }
- [#v(8pt) #grid(columns:(1fr,1fr),gutter:16pt,
-  [#strong[Términos:] #term \ #strong[Descuento:] #discount_type \ #strong[Valor descuento:] #discount],
-  [#strong[Orden de Compra / Exenta No.:] #display(d.purchase_order_exempt_number) \ #strong[Constancia de Registro No.:] #display(d.registration_certificate_number) \ #strong[Registro SAG No.:] #display(d.sag_registration_number)])]
+ let display(value) = if compact(value) == "" { "—" } else { wrap(value) }
+ [#strong[Términos:] #term · #strong[Descuento:] #discount_type · #strong[Valor descuento:] #discount]
+ [ · #strong[Orden de Compra / Exenta No.:] #display(d.purchase_order_exempt_number) · #strong[Constancia de Registro No.:] #display(d.registration_certificate_number) · #strong[Registro SAG No.:] #display(d.sag_registration_number)]
 }
-#v(12pt)
-#set table(inset:6pt,stroke:(bottom:0.4pt),align:(left,right))
+#v(6pt)
+#set table(inset:(x:5pt,y:4pt),stroke:(bottom:0.4pt),align:(left,right))
 #if d.kind == "delivery" {
  table(columns:(4fr,1fr),table.header(repeat:true,strong("Descripción"),strong("Cantidad")),..d.items.map(i=>(i.description,i.quantity)).flatten())
 } else {
  table(columns:(3fr,1fr,1fr,1fr,1fr),table.header(repeat:true,..("Descripción","Cantidad","Precio unitario","Descuento","Importe").map(x=>strong(x))),..d.items.map(i=>(i.description,i.quantity,money(i.unit_price),money(i.discount),money(i.total))).flatten())
 }
-#v(12pt)
+#v(8pt)
 #if d.kind != "delivery" {
  block(width:100%,breakable:false)[
  #align(right)[#box(width:265pt)[#table(columns:(180pt,85pt),stroke:none,inset:2pt,align:left,
@@ -74,9 +80,9 @@
  [Total pagado],money(d.paid_total),[Saldo],money(d.balance))]]
  ]
 }
-#if d.public_notes != "" { [#v(12pt) #strong[Notas:] \ #d.public_notes] }
+#if d.public_notes != "" { [#v(6pt) #strong[Notas:] \ #d.public_notes] }
 #if d.sar != none and d.kind == "invoice" {
- [#v(16pt) #line(length:100%,stroke:0.5pt) \ #d.sar.sar_text \ #strong[Rango autorizado:] #d.sar.limit_range \ #strong[Fecha límite de emisión:] #d.sar.limit_date]
+ block(width:100%,breakable:false)[#v(6pt) #line(length:100%,stroke:0.5pt) \ #text(size:8pt)[#d.sar.sar_text · #strong[Rango autorizado:] #d.sar.limit_range · #strong[Fecha límite de emisión:] #d.sar.limit_date]]
 }
 ]
 }

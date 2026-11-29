@@ -119,3 +119,9 @@ El listado combina búsqueda, nombre parcial del cliente, fecha desde/hasta incl
 Cada listado conserva por separado los filtros aplicados y la página en sessionStorage, por usuario y pestaña. Se restauran al volver de un documento, cambiar de módulo o recargar durante la sesión. Los cambios de campos sin aplicar no sustituyen la selección guardada. Cerrar sesión o perder la autenticación limpia esta memoria; si el navegador bloquea almacenamiento, se conserva únicamente mientras el listado permanece montado. Es una mejora solicitada, no una regla inferida de CastilloIT.
 
 Despliegue de filtros verificado el 2026-11-16: backend `0f34a85` y frontend `f3afc6a` (descendiente que conserva el cambio), ambos con CI aprobado. Recuperación de filtros y página comprobada en las pruebas del frontend; condiciones combinadas e inclusivas verificadas en MySQL 5.7. Sin migraciones; rutas públicas y artifacts verificados. Véase docs/09-despliegue.md.
+
+## Encabezado compacto de documentos — 2026-11-29
+
+Por solicitud del usuario, Factura, Factura Proforma y Nota de entrega muestran los datos de empresa en un único párrafo con espacios normalizados: los saltos de línea guardados en la dirección no crean filas adicionales. El texto se ajusta al ancho disponible; las palabras o referencias largas pueden dividirse sin desbordar. El logo es más pequeño, número y fecha comparten fila y los datos del cliente y las condiciones ocupan menos espacio. Se retira el estado del PDF de estos tres documentos, sustituyendo la indicación anterior de «Estado: Proforma».
+
+Se compactan el espacio antes de los ítems, el alto de sus filas, las notas y la presentación del bloque fiscal; se conservan campos, totales e información SAR. El recibo conserva su diseño. La plantilla participa en la identidad del documento almacenado: abrir de nuevo el PDF utiliza la presentación actual sin cambiar el número, el estado ni la versión de la factura.
