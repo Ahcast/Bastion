@@ -61,9 +61,9 @@
 #v(6pt)
 #set table(inset:(x:5pt,y:4pt),stroke:(bottom:0.4pt),align:(left,right))
 #if d.kind == "delivery" {
- table(columns:(4fr,1fr),table.header(repeat:true,strong("Descripción"),strong("Cantidad")),..d.items.map(i=>(i.description,i.quantity)).flatten())
+ table(columns:(1fr,auto),table.header(repeat:true,..("Descripción","Cantidad").map(x=>text(size:8pt,weight:"bold",x))),..d.items.map(i=>(i.description,i.quantity)).flatten())
 } else {
- table(columns:(3fr,1fr,1fr,1fr,1fr),table.header(repeat:true,..("Descripción","Cantidad","Precio unitario","Descuento","Importe").map(x=>strong(x))),..d.items.map(i=>(i.description,i.quantity,money(i.unit_price),money(i.discount),money(i.total))).flatten())
+ table(columns:(1fr,auto,auto,auto,auto),table.header(repeat:true,..("Descripción","Cantidad","Precio unitario","Descuento","Importe").map(x=>text(size:8pt,weight:"bold",x))),..d.items.map(i=>(i.description,i.quantity,money(i.unit_price),money(i.discount),money(i.total))).flatten())
 }
 #v(8pt)
 #if d.kind != "delivery" {
