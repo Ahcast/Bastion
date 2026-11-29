@@ -17,7 +17,7 @@ const server = http.createServer(async (req, res) => {
 async function main() {
   await fs.mkdir(output, { recursive: true });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.QA_CHROME });
   const evidence = [];
   try {
     for (const width of [320, 360, 390, 430, 1280]) {
@@ -51,12 +51,13 @@ async function main() {
       await page.locator('input[name=password]').fill('synthetic-password');
       await page.locator('form button[type=submit]').click();
       await page.locator('.topbar').waitFor();
-      if (width < 640) {
-        await page.getByRole('button', { name: 'Mostrar menú lateral' }).click();
-        await check('navigation');
-        assert.equal(await page.locator('.main').evaluate(el => el.inert), true);
-      }
-      await page.locator('.sidebar').getByRole('button', { name: 'Clientes', exact: true }).click();
+      await page.locator('.sidebar').waitFor({ state: 'hidden' });
+      await page.getByRole('button', { name: 'Mostrar menú lateral' }).click();
+      await check('navigation');
+      assert.equal(await page.locator('.main').evaluate(el => el.inert), width <= 800);
+      await page.locator('.sidebar').getByRole('link', { name: 'Clientes', exact: true }).click();
+      await page.locator('.sidebar').waitFor({ state: 'hidden' });
+      assert.equal(await page.getByRole('button', { name: 'Mostrar menú lateral' }).getAttribute('aria-expanded'), 'false');
       await page.getByRole('heading', { name: 'Clientes', exact: true }).waitFor();
       await check('clients');
       await page.getByRole('button', { name: 'Nuevo', exact: true }).click();
