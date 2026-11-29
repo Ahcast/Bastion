@@ -473,3 +473,13 @@ Pasaron tipos, las 199 pruebas locales del frontend, compilación y [frontend-au
 El workflow global no se considera aprobado: [rust-dependency-security](https://github.com/Ahcast/Bastion/actions/runs/46227706852/job/141236375978) rechazó RUSTSEC-2026-0592 para url 2.5.8, ya presente en Cargo.lock antes de este cambio. No se modificó ni exceptuó la auditoría. Esta publicación está limitada al artifact estático cuyo job de frontend fue aprobado; no se instaló el backend ni se cambiaron dependencias Rust, MySQL, configuración o activaciones. El aviso de la dependencia Rust queda pendiente de atención propia.
 
 ZIP, paquete, BUILD y manifiestos del frontend verificados antes de instalar. Se creó y cotejó un respaldo privado de 6 002 904 bytes, SHA-256 `3701643cd5e7c524b96c329d48a4c2bc968ab3be2ff248c020a6a4e776129f5e`. Se conservaron config.js, reglas Apache/CSP, iconos y assets anteriores. Se comprobaron 55 archivos instalados y 53 recursos públicos por HTTPS; Órdenes y Facturas respondieron 200 como SPA y readiness 200. Se retiró el paquete de transferencia temporal. No se crearon documentos comerciales de prueba en producción.
+
+## Menú lateral automático publicado — 2026-11-28 (Honduras)
+
+Frontend `ef06f747e2856089ebdbff52def4a8d39d965abf` activo en Bluehost a las 23:30. El menú inicia oculto en escritorio y celular; seleccionar un módulo lo vuelve a ocultar y el botón ☰ permite abrirlo. Se conservan las guardas de cambios sin guardar, permisos y enlaces en otras pestañas. Incluye los ajustes concurrentes de la tabla de órdenes presentes en `3e13213`.
+
+[Core checks 46228765142](https://github.com/Ahcast/Bastion/actions/runs/46228765142) aprobados: 200 pruebas frontend, compilación, auditorías y pruebas de Rust. Revisión local con respuestas simuladas: 24 vistas de navegación/formularios y 25 estados de la tabla de órdenes en 15 anchos; la verificación móvil de CI también aprobó. El guion de órdenes se adapta al menú inicialmente oculto para seguir verificando ambos estados.
+
+Artifact web `15297006768`: ZIP SHA-256 `f9f93301dc08ee68734a7944d633c88151e7f6cee8a949ad6775d554599eab3e`; tar.gz `be799d151f1e8133a6b59944630ce81e349d6c350fdfb9b5e95b662c360dd666`. Se verificaron 55 archivos instalados, 53 recursos públicos por HTTPS y tres rutas anidadas. Respaldo privado anterior verificado: 6,174,595 bytes, SHA-256 `46896add6a8ae2294d4c20d778845ce36da864cac618fa39cb832112603ddbcb`. Conservados config.js, reglas Apache y assets anteriores. Paquete temporal retirado.
+
+Esta publicación modifica únicamente el frontend. No reinicia AWS ni instala los cambios de dependencias del backend incluidos en el historial de GitHub; tampoco modifica MySQL ni crea datos de prueba en producción.
