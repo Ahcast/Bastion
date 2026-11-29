@@ -31,10 +31,10 @@ export default function TenderPriceColumns({ columns, editable, busy, dirty, cha
   const update = (key: string, values: Partial<PriceColumn>) => change(options.map(column => column.key === key ? { ...column, ...values } : column));
   return <details className="quote-section">
     <summary>Columnas de la lista de precios</summary>
-    <p>Esta configuración se aplica a todos los lotes del expediente y a su PDF. Las cinco columnas básicas son obligatorias. Ocultar columnas conserva sus valores.</p>
+    <p>Esta configuración se aplica a todos los lotes del expediente y a su PDF. Ocultar columnas conserva sus valores. Si ocultas una columna básica, puedes completar sus datos desde «Datos básicos» de cada ítem.</p>
     <fieldset disabled={busy || !editable}>
       {options.map(column => <div className="row" key={column.key}>
-        <label className="checkbox"><input type="checkbox" checked={column.visible} disabled={basicPriceKeys.includes(column.key)} onChange={event => update(column.key, { visible: event.target.checked })} />{column.label}</label>
+        <label className="checkbox"><input type="checkbox" checked={column.visible} onChange={event => update(column.key, { visible: event.target.checked })} />{column.label}</label>
         {column.key.startsWith('custom_') && <>
           <input aria-label={`Nombre de columna ${column.label}`} value={column.label} maxLength={80} onChange={event => update(column.key, { label: event.target.value })} />
           <button type="button" onClick={() => change(options.filter(value => value.key !== column.key))}>Eliminar columna {column.label}</button>

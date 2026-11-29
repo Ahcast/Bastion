@@ -84,6 +84,11 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
         .await
         .unwrap();
     let mut columns = exp.price_columns.clone().unwrap();
+    columns
+        .iter_mut()
+        .find(|column| column.key == "descripcion")
+        .unwrap()
+        .visible = false;
     columns.push(bastion_licitaciones::PriceColumn {
         key: "custom_marca".into(),
         label: "Marca del equipo".into(),

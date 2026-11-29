@@ -1,6 +1,6 @@
 import { useRouteState, pageRoute } from '../routing.js';
 import { useEffect, useRef, useState } from 'react';
-import TenderPriceColumns, { legacyPriceColumns } from './TenderPriceColumns.js';
+import TenderPriceColumns, { basicPriceKeys, legacyPriceColumns } from './TenderPriceColumns.js';
 import type { PriceColumn } from '../tenders.js';
 import TenderEconomicPreview from './TenderEconomicPreview.js';
 import { message } from '../api.js';
@@ -33,6 +33,7 @@ export default function TenderLots({ record, latest = () => record, onDraftInfo,
     setError('');
     try {
       if (columns.some(column => !column.label.trim())) throw new Error('Completa el nombre de las columnas.');
+      if (!columns.some(column => column.visible)) throw new Error('Selecciona al menos una columna para la lista de precios.');
       if (columns.filter(column => column.visible).length > 16) throw new Error('Puedes mostrar hasta 16 columnas a la vez.');
       const updated = await api.request<Expedient>(`/api/v1/licitaciones/${record.id}/columnas-precios`, { method: 'PUT', ifMatch: latest().version, body: { columns } });
       columnsBaseline.current = JSON.stringify(columns);
@@ -47,6 +48,7 @@ export default function TenderLots({ record, latest = () => record, onDraftInfo,
   };
   useUnsavedChanges(columnsDirty, columnsBusy, saveColumns, 35);
   const visibleColumns = columns.filter(column => column.visible);
+  const hiddenBasics = columns.filter(column => !column.visible && basicPriceKeys.includes(column.key));
   const count = Number(record.variables?.find(v => v.key === 'lotes')?.value ?? 0);
   const style = record.variables?.find(v => v.key === 'stylo')?.value;
   const [number, setNumber] = useRouteState('lote', 1, pageRoute), [drafts, setDrafts] = useState<Record<number, Item[]>>({}), [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -68,7 +70,7 @@ export default function TenderLots({ record, latest = () => record, onDraftInfo,
   useEffect(() => { if (Number.isSafeInteger(count) && count > 0 && number > count) setNumber(1); }, [count, number]);
   const dirty = Object.entries(drafts).some(([n, value]) => JSON.stringify(value) !== (baseline.current[Number(n)] ?? '[]')) || Object.entries(sizes).some(([n,value]) => value !== (sizeBaseline.current[Number(n)] ?? '7'));
   useEffect(() => { onDraftInfo?.([...new Set([...Object.keys(drafts), ...Object.keys(sizes)])].filter(n => JSON.stringify(drafts[Number(n)] ?? []) !== (baseline.current[Number(n)] ?? '[]') || (sizes[Number(n)] ?? '7') !== (sizeBaseline.current[Number(n)] ?? '7')).map(n => ({ numero:Number(n), items:(drafts[Number(n)] ?? []).length, tamano_tabla:sizes[Number(n)] ?? '7' }))); }, [drafts, sizes, onDraftInfo]);
-  const save = async () => { if (!await saveColumns()) return false; setBusy(true); setError(''); try { const current = latest(); const maximum = Number(current.variables?.find(v => v.key === 'lotes')?.value ?? 0), currentStyle = current.variables?.find(v => v.key === 'stylo')?.value; const resetPricing = changesDdpPricing(pricingStyle.current,currentStyle); const currentDrafts = resetPricing ? {} : draftsRef.current; const kept: Record<number, Item[]> = {}, keptSizes: Record<number,string> = {}; for (const n of new Set([...Object.keys(currentDrafts), ...Object.keys(sizesRef.current)])) { const value = currentDrafts[Number(n)] ?? []; if (Number(n) > maximum) { delete baseline.current[Number(n)]; delete sizeBaseline.current[Number(n)]; continue; } const normalized = currentStyle === 'std' ? value.map(item => ({ ...item, transporte:'0.00' })) : currentStyle === 'jica' ? value.map(item => ({...item,transporte:'0.00'})) : value; const size = sizesRef.current[Number(n)] ?? '7'; if (!/^\d+(?:\.\d{1,2})?$/.test(size) || Number(size) < 1 || Number(size) > 100) throw new Error(`El tamaño del lote ${n} debe ser un número entre 1 y 100 pt.`); kept[Number(n)] = normalized; keptSizes[Number(n)] = size; if (JSON.stringify(normalized) === (baseline.current[Number(n)] ?? '[]') && size === (sizeBaseline.current[Number(n)] ?? '7')) continue; const updated = await api.request<Expedient>(`/api/v1/licitaciones/${record.id}/lotes/${n}`, { method:'PUT', ifMatch:latest().version, body:{ items:normalized, tamano_tabla:size } }); baseline.current[Number(n)] = JSON.stringify(normalized); sizeBaseline.current[Number(n)] = size; saved(updated); } pricingStyle.current = currentStyle; setDrafts(kept); setSizes(keptSizes); return true; } catch (reason) { setError(message(reason)); return false; } finally { setBusy(false); } };
+  const save = async () => { if (!await saveColumns()) return false; setBusy(true); setError(''); try { const current = latest(); const maximum = Number(current.variables?.find(v => v.key === 'lotes')?.value ?? 0), currentStyle = current.variables?.find(v => v.key === 'stylo')?.value; const resetPricing = changesDdpPricing(pricingStyle.current,currentStyle); const currentDrafts = resetPricing ? {} : draftsRef.current; const kept: Record<number, Item[]> = {}, keptSizes: Record<number,string> = {}; for (const n of new Set([...Object.keys(currentDrafts), ...Object.keys(sizesRef.current)])) { const value = currentDrafts[Number(n)] ?? []; if (value.some(item => basicPriceKeys.some(key => !String(item[key as Exclude<keyof Item, 'extras'>] ?? '').trim()))) throw new Error(`Completa los datos básicos de los ítems del lote ${n}. Los campos ocultos se editan desde «Datos básicos».`); if (Number(n) > maximum) { delete baseline.current[Number(n)]; delete sizeBaseline.current[Number(n)]; continue; } const normalized = currentStyle === 'std' ? value.map(item => ({ ...item, transporte:'0.00' })) : currentStyle === 'jica' ? value.map(item => ({...item,transporte:'0.00'})) : value; const size = sizesRef.current[Number(n)] ?? '7'; if (!/^\d+(?:\.\d{1,2})?$/.test(size) || Number(size) < 1 || Number(size) > 100) throw new Error(`El tamaño del lote ${n} debe ser un número entre 1 y 100 pt.`); kept[Number(n)] = normalized; keptSizes[Number(n)] = size; if (JSON.stringify(normalized) === (baseline.current[Number(n)] ?? '[]') && size === (sizeBaseline.current[Number(n)] ?? '7')) continue; const updated = await api.request<Expedient>(`/api/v1/licitaciones/${record.id}/lotes/${n}`, { method:'PUT', ifMatch:latest().version, body:{ items:normalized, tamano_tabla:size } }); baseline.current[Number(n)] = JSON.stringify(normalized); sizeBaseline.current[Number(n)] = size; saved(updated); } pricingStyle.current = currentStyle; setDrafts(kept); setSizes(keptSizes); return true; } catch (reason) { setError(message(reason)); return false; } finally { setBusy(false); } };
   useUnsavedChanges(dirty, busy, save, 40);
   if (!valid) return <p>Define la cantidad de lotes y el estilo en la pestaña Variables para preparar la oferta.</p>;
   if (changesDdpPricing(savedStyle,style)) return <p>Guarda el cambio de estilo en Variables antes de ingresar los precios DDP. Se solicitará confirmación para descartar los ítems anteriores.</p>;
@@ -93,7 +95,12 @@ export default function TenderLots({ record, latest = () => record, onDraftInfo,
             const update = (value: string) => change(index, field, value);
             return <td key={key}>{key === 'descripcion' ? <textarea required value={item.descripcion} onChange={event => update(event.target.value)} /> : <input required readOnly={key === 'transporte' && style !== 'bid'} value={key === 'transporte' && style !== 'bid' ? '0.00' : item[field]} inputMode={['cantidad', 'precio_unitario', 'transporte'].includes(key) ? 'decimal' : 'text'} onChange={event => update(event.target.value)} />}</td>;
           })}
-          <td><button type="button" onClick={() => setItems(current => current.filter((_, i) => i !== index))}>Quitar</button></td>
+          <td><button type="button" onClick={() => setItems(current => current.filter((_, i) => i !== index))}>Quitar</button>
+            {hiddenBasics.length > 0 && <details><summary>Datos básicos</summary>{hiddenBasics.map(column => {
+              const field = column.key as Exclude<keyof Item, 'extras'>;
+              return <label key={field}>{column.label}<input required aria-label={`${column.label} oculto del ítem ${index + 1}`} value={item[field]} onChange={event => change(index, field, event.target.value)} /></label>;
+            })}</details>}
+          </td>
         </tr>)}</tbody>
       </table></div>
       <div className="actions"><button type="button" onClick={() => setItems(current => [...current,emptyItem()])}>Añadir ítem</button><button className="primary" type="submit" disabled={!dirty || configChanged}>{busy ? 'Guardando…' : 'Guardar lote'}</button></div>{configChanged && <p>Usa «Guardar expediente» para guardar el estilo, la cantidad de lotes y los ítems juntos.</p>}<p>Total guardado del lote: L {result.data?.numero === number ? result.data.total : '0.00'} · {style === 'jica' ? 'DDP: incluye ISV y transporte' : 'ISV 15 %'}</p></fieldset></form>}

@@ -58,6 +58,11 @@ test('custom columns belong to the expediente and retain item values when hidden
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')!.set!;
   try {
     await act(async () => root.render(<NavigationGuardProvider><CoreContext.Provider value={{api,access,notify:()=>{}}}><TenderLots record={record} latest={()=>current} editable saved={value=>{current=value;}} /></CoreContext.Provider></NavigationGuardProvider>));
+    const description = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(input=>input.parentElement?.textContent==='Descripción')!;
+    assert.equal(description.disabled, false);
+    await act(async () => description.click());
+    assert.ok(![...container.querySelectorAll('th')].some(header=>header.textContent==='Descripción'));
+    assert.equal(container.querySelector<HTMLInputElement>('input[aria-label="Descripción oculto del ítem 1"]')!.value,'Equipo');
     const name = [...container.querySelectorAll<HTMLInputElement>('input')].find(input=>input.placeholder==='Marca, modelo, garantía…')!;
     await act(async () => {setter.call(name,'Marca');name.dispatchEvent(new Event('input',{bubbles:true}));});
     await act(async () => [...container.querySelectorAll('button')].find(button=>button.textContent==='Agregar columna')!.click());

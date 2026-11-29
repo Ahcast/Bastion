@@ -51,7 +51,10 @@ pub(crate) fn valid_custom_key(key: &str) -> bool {
 }
 
 pub(crate) fn validate(columns: &[PriceColumn]) -> Result<(), CoreError> {
-    if columns.len() > 24 || columns.iter().filter(|c| c.visible).count() > 16 {
+    if columns.len() > 24
+        || !columns.iter().any(|c| c.visible)
+        || columns.iter().filter(|c| c.visible).count() > 16
+    {
         return Err(CoreError::Invalid);
     }
     let mut keys = BTreeSet::new();
@@ -67,7 +70,7 @@ pub(crate) fn validate(columns: &[PriceColumn]) -> Result<(), CoreError> {
     }
     if BASIC_COLUMNS
         .iter()
-        .any(|key| !columns.iter().any(|c| c.key == *key && c.visible))
+        .any(|key| !columns.iter().any(|c| c.key == *key))
     {
         return Err(CoreError::Invalid);
     }
@@ -191,6 +194,10 @@ mod tests {
         assert!(validate(&columns).is_err());
         columns.pop();
         columns[0].visible = false;
+        assert!(validate(&columns).is_ok());
+        for column in &mut columns {
+            column.visible = false;
+        }
         assert!(validate(&columns).is_err());
     }
 }
