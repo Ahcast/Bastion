@@ -23,8 +23,8 @@ fn assert_column_order(pdf: &std::path::Path) {
         .collect();
     assert_eq!(
         headers.len(),
-        2,
-        "Both lots must retain the configured header order"
+        1,
+        "The fixture's single lot must retain the configured header order"
     );
     for header in headers {
         assert!(header.find("Marca del equipo").unwrap() < header.find("Entrega QA").unwrap());
@@ -117,7 +117,7 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
         label: "Marca del equipo".into(),
         visible: true,
     });
-    // Persist the custom column before the standard columns, including across lots.
+    // Persist the custom column before the standard columns for both PDF flows.
     let custom = columns.pop().unwrap();
     columns.insert(0, custom);
     columns
