@@ -31,4 +31,4 @@ tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "net", "rt-
 tower-http = { version = "0.7.1", features = ["cors", "limit", "request-id", "set-header"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
-url = "2.5"
+url = "2.5.9"
