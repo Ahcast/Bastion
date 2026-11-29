@@ -73,3 +73,6 @@
 .tender-order li > label { display: inline-grid; gap: 6px; width: min(100%, 640px); vertical-align: middle; }
 .tender-order li .actions { display: inline-flex; margin-left: 12px; }
 .column-order-controls button{min-width:44px;min-height:44px}
+.row.price-column-row{display:grid;grid-template-columns:minmax(140px,1fr) auto minmax(140px,1fr) auto;gap:8px;align-items:center;margin-bottom:8px}
+.price-column-row .column-order-controls{align-self:center}
+@media(max-width:640px){.row.price-column-row{grid-template-columns:minmax(0,1fr) auto}.price-column-row>input,.price-column-row>button{grid-column:1/-1}.price-column-row>button{justify-self:start}}

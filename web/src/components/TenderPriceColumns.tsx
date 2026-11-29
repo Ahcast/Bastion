@@ -41,7 +41,7 @@ export default function TenderPriceColumns({ columns, editable, busy, dirty, cha
     <p>Esta configuración se aplica a todos los lotes del expediente y a su PDF. Ocultar columnas conserva sus valores. Si ocultas una columna básica, puedes completar sus datos desde «Datos básicos» de cada ítem.</p>
     <p>Usa ↑ y ↓ para cambiar el orden y pulsa «Guardar columnas del expediente». Las columnas visibles aparecerán en ese orden en la tabla, la vista previa y el PDF final.</p>
     <fieldset disabled={busy || !editable}>
-      {options.map((column, index) => <div className="row" key={column.key}>
+      {options.map((column, index) => <div className="row price-column-row" key={column.key}>
         <label className="checkbox"><input type="checkbox" checked={column.visible} onChange={event => update(column.key, { visible: event.target.checked })} />{column.label}</label>
         <div className="actions fit column-order-controls" role="group" aria-label={`Orden de la columna ${column.label}`}>
           <button type="button" aria-label={`Subir columna ${column.label}`} title="Subir columna" disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
