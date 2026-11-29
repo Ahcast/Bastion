@@ -534,3 +534,14 @@ Bluehost conserva `44bec9e569e052bf9e1dc0f4f34efd7076664e20`, config.js y reglas
 ## Reportes en Excel y pendientes de compra · 2026-11-29
 
 AWS y Bluehost publicaron `5cb0827`. Se verificaron el ejecutable activo, los 53 recursos públicos, la ruta de Reportes (200), la salud del backend (200) y el rechazo de consultas y exportaciones sin sesión (401). Los respaldos de la versión previa quedaron en los hosts. Este cambio se instaló sin migraciones. La apertura de los tres archivos XLSX y sus valores se comprobaron con un lector independiente en las pruebas HTTP de MySQL 5.7. [Core checks](https://github.com/Ahcast/Bastion/actions/runs/46233932133).
+
+
+## Inicio: facturas con saldo pendiente — 2026-11-29, Honduras
+
+Corrección `323f0fd`: la etiqueta «Borradores» presentaba antes todas las facturas no eliminadas del período. El resumen ahora cuenta únicamente facturas Enviado con saldo mayor que cero y muestra saldo por cobrar, total original, número fiscal, cliente y fecha. Contador, gráfico y tabla comparten el filtro; Mes/Año/Todo se aplican a la fecha de factura. No modifica documentos, pagos, permisos ni esquema.
+
+[Core checks 46233568313](https://github.com/Ahcast/Bastion/actions/runs/46233568313) aprobó la compilación, auditorías y pruebas, incluidas emisión, pago parcial/completo, eliminación lógica, períodos y permisos en MySQL aislado. Pasaron las seis pruebas de dashboard web y Android/QA móvil. La consulta de producción fue sólo de lectura y confirmó 15 facturas del mes, cero borradores y 15 con saldo pendiente; no se crearon cuentas ni documentos de prueba.
+
+El backend concurrente `535400d` incorporó la corrección y se verificó su proceso activo. Se publicó el frontend oficial de ese mismo commit, con respaldo privado verificado y conservación de config.js, Apache y assets anteriores: ZIP SHA-256 `94652b210fab6bef008c0805e201aca74ba87cae3240f00f7e9c66a7aa436481`, tar.gz `5a4f4df932a1ad61f4f538dc1871a773edf982d55c99fd8b644e919eb0461caf`; 55 archivos instalados, 53 hashes públicos y tres rutas SPA comprobadas. La publicación posterior de Reportes dejó AWS y Bluehost en `5cb0827bc64c60d8661535a83fedd5a4f9eba421`, con [CI aprobada](https://github.com/Ahcast/Bastion/actions/runs/46233932133). Se cotejaron las funciones de dashboard y el frontend con la corrección probada y se verificaron nuevamente sus recursos públicos.
+
+Readiness HTTPS respondió 200, el dashboard sin sesión 401 y permanecieron activos API, respaldos, Scout y socket PDF. Se verificaron firma y checksums del respaldo S3 de 65,050,780 bytes del 28 de noviembre, SHA-256 `0979a6b3d66df07de55c66a855948608b3bb79db41e0fc836fb139931a1c528b`. La transferencia de backend descartada y la copia temporal del respaldo se retiraron de AWS. No fue necesario otro reinicio para este trabajo después del despliegue concurrente.
