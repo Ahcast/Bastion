@@ -6,6 +6,7 @@ import { CoreContext } from '../src/ui.js';
 import { NavigationGuardProvider, useUnsavedChanges } from '../src/navigationGuard.js';
 import TenderEconomicPreview from '../src/components/TenderEconomicPreview.js';
 import TenderLots from '../src/components/TenderLots.js';
+import TenderPriceColumns, { legacyPriceColumns } from '../src/components/TenderPriceColumns.js';
 import TenderPdfOrder from '../src/components/TenderPdfOrder.js';
 import Licitaciones from '../src/pages/Licitaciones.js';
 import type { Access } from '../src/types.js';
@@ -40,6 +41,71 @@ after(() => window.happyDOM.abort());
 const access: Access = { is_system_administrator:true, modules:[], permissions:[] };
 const record: Expedient = { id: 7, name:'', version:1, state:'borrador', forms:[], variables:[{key:'lotes', label:'Lotes', kind:'integer', value:'2'}, {key:'stylo', label:'Estilo', kind:'text', value:'bid'}] };
 const item = {descripcion:'Equipo', pais_origen:'China', fecha_entrega:'30 días', cantidad:'2.5', unidad:'und', transporte:'10.00', precio_unitario:'100.00'};
+
+test('column order saves with its version, survives reopening and applies to every lot without moving item values', async () => {
+  let current: Expedient = { ...record, price_columns: [{ key: 'custom_marca', label: 'Marca', visible: true }, ...legacyPriceColumns('bid')] };
+  const writes: RequestInit[] = [];
+  const api = new ApiClient('https://example.test', async (url, init = {}) => {
+    const path = new URL(String(url)).pathname;
+    if (init.method === 'PUT') {
+      assert.ok(path.endsWith('/columnas-precios'));
+      assert.equal(new Headers(init.headers).get('If-Match'), '"1"');
+      writes.push(init);
+      current = { ...current, version: 2, price_columns: JSON.parse(String(init.body)).columns };
+      return Response.json(current);
+    }
+    return Response.json({ numero: Number(path.split('/').at(-1)), items: [{ ...item, extras: { custom_marca: 'Acme' } }], total: '297.50', version: current.version });
+  });
+  const container = document.createElement('div'); document.body.append(container); let root = createRoot(container);
+  const render = async () => act(async () => root.render(<NavigationGuardProvider><CoreContext.Provider value={{ api, access, notify: () => {} }}><TenderLots record={current} latest={() => current} editable saved={value => { current = value; }} /></CoreContext.Provider></NavigationGuardProvider>));
+  const headings = () => [...container.querySelectorAll('thead th')].map(th => th.textContent);
+  const move = async (name: string) => act(async () => container.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!.click());
+  try {
+    await render();
+    assert.equal(container.querySelector<HTMLButtonElement>('button[aria-label="Subir columna Marca"]')!.disabled, true);
+    await move('Bajar columna Marca');
+    assert.deepEqual(headings().slice(0, 3), ['Ítem', 'Marca', 'Descripción']);
+    await move('Subir columna Marca');
+    assert.deepEqual(headings().slice(0, 3), ['Marca', 'Ítem', 'Descripción']);
+    // Hidden columns also keep their position when they become visible again.
+    const checkbox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(input => input.parentElement?.textContent === 'Marca')!;
+    await act(async () => checkbox.click());
+    assert.equal(headings()[0], 'Ítem');
+    await act(async () => checkbox.click());
+    assert.equal(headings()[0], 'Marca');
+    await move('Bajar columna Marca');
+    await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === 'Guardar columnas del expediente')!.click());
+    assert.equal(writes.length, 1);
+    assert.deepEqual(current.price_columns!.slice(0, 3).map(c => c.key), ['numero', 'custom_marca', 'descripcion']);
+    await act(async () => root.unmount()); root = createRoot(container); await render();
+    assert.deepEqual(headings().slice(0, 3), ['Ítem', 'Marca', 'Descripción']);
+    const lot = container.querySelector('select')!;
+    await act(async () => { lot.value = '2'; lot.dispatchEvent(new Event('change', { bubbles: true })); });
+    assert.deepEqual(headings().slice(0, 3), ['Ítem', 'Marca', 'Descripción']);
+    assert.equal(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Marca del ítem 1"]')!.value, 'Acme');
+    assert.equal(container.querySelector<HTMLTextAreaElement>('.quote-item-description textarea')!.value, item.descripcion);
+    assert.equal(writes.length, 1, 'Reordering must not write lot items');
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+test('column movement is bounded and unavailable without edit access or during saving', async () => {
+  const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  let changes = 0;
+  try {
+    for (const [editable, busy] of [[true, false], [false, false], [true, true]]) {
+      await act(async () => root.render(<TenderPriceColumns columns={legacyPriceColumns('bid')} editable={editable!} busy={busy!} dirty={false} change={() => { changes++; }} save={async () => true} />));
+      const first = container.querySelector<HTMLButtonElement>('button[aria-label="Subir columna Ítem"]')!;
+      const last = container.querySelector<HTMLButtonElement>('button[aria-label="Bajar columna Total por ítem"]')!;
+      assert.ok(first.disabled && last.disabled);
+      await act(async () => { first.click(); last.click(); });
+      if (!editable || busy) {
+        assert.ok(container.querySelector('fieldset')!.disabled);
+        await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Bajar columna Ítem"]')!.click());
+      }
+    }
+    assert.equal(changes, 0);
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
 
 test('incomplete economic items save and reopen with their empty fields intact', async () => {
   let stored: unknown[] = [];

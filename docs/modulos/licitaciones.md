@@ -197,6 +197,9 @@ La vista económica guarda primero los cambios pendientes y abre una respuesta P
 
 ### Columnas de listas de precios por expediente
 
+Desde el 2026-11-29, cada fila de «Columnas de la lista de precios» ofrece botones ↑ y ↓ para cambiar su posición. El primer botón Subir y el último Bajar se deshabilitan en los extremos; todos respetan el permiso de edición y el bloqueo durante el guardado. Al pulsar «Guardar columnas del expediente», el orden queda compartido por todos los lotes, la vista previa económica y el PDF final. Las columnas ocultas conservan su posición y los valores de cada ítem siguen asociados a su identificador, sin intercambiarse ni recalcularse. Se reutilizan la API versionada y el JSON existentes, sin migraciones. Los cambios pendientes conservan las guardas de salida y el guardado previo a generar PDF.
+
+
 La oferta económica permite configurar columnas compartidas por todos los lotes del expediente. Las cinco básicas son Descripción, Entrega, Cantidad, Unidad y Precio unitario. También permite mostrar u ocultar las columnas estándar y crear columnas de texto propias. Cada ítem conserva sus valores al ocultar una columna. El editor, la vista previa y el PDF final utilizan la misma configuración. Los expedientes nuevos empiezan con las cinco básicas. Los expedientes anteriores conservan su formato hasta guardar una configuración de columnas. La migración 12 agrega únicamente la configuración JSON del expediente.
 
 La configuración admite hasta 12 columnas propias y 16 visibles simultáneamente. Las columnas propias contienen texto por ítem. Todas las columnas pueden ocultarse, incluidas las básicas. Los datos obligatorios de una básica oculta se editan desde «Datos básicos» del ítem. Los valores de columnas ocultas se conservan al guardar. El despliegue de la PR #41 y su migración 12 se verificaron en AWS y Bluehost el 2026-11-28; véase docs/09-despliegue.md.

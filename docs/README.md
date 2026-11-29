@@ -349,3 +349,8 @@ A solicitud del propietario se sustituye el indicador obsoleto «Borradores de f
 ## Inicio: foco en facturas emitidas — 2026-11-29
 
 Ajuste confirmado por el propietario: la tarjeta principal cuenta facturas emitidas (Enviado y Pagado), incluidas las liquidadas. Debajo conserva importes, saldo pendiente, estados, gráfico de monto facturado y tabla reciente. Sustituye la decisión inmediatamente anterior de mostrar sólo facturas con saldo. Período, permisos y exclusión de borradores/eliminadas se mantienen. [Contrato vigente](16-dashboard-modulos.md).
+
+
+## Orden de columnas de oferta económica — 2026-11-29
+
+El propietario solicita reordenar columnas y conservar ese orden en el PDF. El editor añade controles ↑/↓ accesibles, también táctiles. El orden se guarda en la lista existente de columnas del expediente y lo usan todos los lotes, la vista previa y el PDF final. No cambia la arquitectura, el formato persistido ni los permisos. [Reglas de columnas](modulos/licitaciones.md#columnas-de-listas-de-precios-por-expediente).

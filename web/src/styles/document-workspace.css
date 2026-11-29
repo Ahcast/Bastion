@@ -72,3 +72,4 @@
 .tender-order li > span:first-child { display: inline-block; min-width: 50%; }
 .tender-order li > label { display: inline-grid; gap: 6px; width: min(100%, 640px); vertical-align: middle; }
 .tender-order li .actions { display: inline-flex; margin-left: 12px; }
+.column-order-controls button{min-width:44px;min-height:44px}

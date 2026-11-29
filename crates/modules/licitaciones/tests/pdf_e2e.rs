@@ -8,6 +8,29 @@ use bastion_licitaciones::{
 use sqlx::mysql::MySqlPoolOptions;
 use std::io::Read;
 
+fn assert_column_order(pdf: &std::path::Path) {
+    let text = std::process::Command::new("/usr/bin/pdftotext")
+        .arg("-layout")
+        .arg(pdf)
+        .arg("-")
+        .output()
+        .unwrap();
+    assert!(text.status.success());
+    let text = String::from_utf8(text.stdout).unwrap();
+    let headers: Vec<_> = text
+        .lines()
+        .filter(|line| line.contains("Marca del equipo"))
+        .collect();
+    assert_eq!(
+        headers.len(),
+        2,
+        "Both lots must retain the configured header order"
+    );
+    for header in headers {
+        assert!(header.find("Marca del equipo").unwrap() < header.find("Entrega QA").unwrap());
+    }
+}
+
 #[tokio::test]
 async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
     let Ok(url) = std::env::var("BASTION_TENDER_PDF_E2E_URL") else {
@@ -94,6 +117,14 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
         label: "Marca del equipo".into(),
         visible: true,
     });
+    // Persist the custom column before the standard columns, including across lots.
+    let custom = columns.pop().unwrap();
+    columns.insert(0, custom);
+    columns
+        .iter_mut()
+        .find(|c| c.key == "fecha_entrega")
+        .unwrap()
+        .label = "Entrega QA".into();
     let exp = service
         .save_price_columns(
             1,
@@ -265,6 +296,7 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
             .unwrap()
             .contains("Documento legal personalizado")
     );
+    assert_column_order(&output);
     std::fs::remove_file(&output).unwrap();
     // Preview ignores legal templates and does not replace the final job.
     let preview = service
@@ -295,6 +327,7 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
     assert!(text.contains("Paginas 2"));
     assert!(text.contains("Marca del equipo"));
     assert!(text.contains("Acme #text[marca]"));
+    assert_column_order(&output);
     assert!(!text.contains("Integridad"));
     assert!(!text.contains("Typst legal directo"));
     assert_eq!(

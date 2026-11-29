@@ -29,12 +29,24 @@ export default function TenderPriceColumns({ columns, editable, busy, dirty, cha
   const options = [...columns, ...priceColumnOptions.filter(([key]) => !keys.has(key!)).map(([key, label]) => ({ key: key!, label: label!, visible: false }))];
   const customCount = columns.filter(column => column.key.startsWith('custom_')).length;
   const update = (key: string, values: Partial<PriceColumn>) => change(options.map(column => column.key === key ? { ...column, ...values } : column));
+  const move = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (busy || !editable || target < 0 || target >= options.length) return;
+    const reordered = [...options];
+    [reordered[index], reordered[target]] = [reordered[target]!, reordered[index]!];
+    change(reordered);
+  };
   return <details className="quote-section">
     <summary>Columnas de la lista de precios</summary>
     <p>Esta configuración se aplica a todos los lotes del expediente y a su PDF. Ocultar columnas conserva sus valores. Si ocultas una columna básica, puedes completar sus datos desde «Datos básicos» de cada ítem.</p>
+    <p>Usa ↑ y ↓ para cambiar el orden y pulsa «Guardar columnas del expediente». Las columnas visibles aparecerán en ese orden en la tabla, la vista previa y el PDF final.</p>
     <fieldset disabled={busy || !editable}>
-      {options.map(column => <div className="row" key={column.key}>
+      {options.map((column, index) => <div className="row" key={column.key}>
         <label className="checkbox"><input type="checkbox" checked={column.visible} onChange={event => update(column.key, { visible: event.target.checked })} />{column.label}</label>
+        <div className="actions fit column-order-controls" role="group" aria-label={`Orden de la columna ${column.label}`}>
+          <button type="button" aria-label={`Subir columna ${column.label}`} title="Subir columna" disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
+          <button type="button" aria-label={`Bajar columna ${column.label}`} title="Bajar columna" disabled={index === options.length - 1} onClick={() => move(index, 1)}>↓</button>
+        </div>
         {column.key.startsWith('custom_') && <>
           <input aria-label={`Nombre de columna ${column.label}`} value={column.label} maxLength={80} onChange={event => update(column.key, { label: event.target.value })} />
           <button type="button" onClick={() => change(options.filter(value => value.key !== column.key))}>Eliminar columna {column.label}</button>
