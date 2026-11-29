@@ -13,6 +13,8 @@ pub struct LotItem {
     pub unidad: String,
     pub transporte: String,
     pub precio_unitario: String,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub extras: std::collections::BTreeMap<String, String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -72,10 +74,36 @@ fn nonempty(value: &str, max: usize) -> bool {
             .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
 }
 impl LotInput {
+    pub(crate) fn total_for_columns(
+        &self,
+        style: &str,
+        columns: Option<&[crate::PriceColumn]>,
+    ) -> Result<String, CoreError> {
+        let require_origin = columns
+            .map(|cols| cols.iter().any(|c| c.key == "pais_origen" && c.visible))
+            .unwrap_or(true);
+        self.calculate_for_style(style, require_origin)
+    }
     pub(crate) fn total_for_style(&self, style: &str) -> Result<String, CoreError> {
         self.calculate_for_style(style, true)
     }
     fn calculate_for_style(&self, style: &str, require_origin: bool) -> Result<String, CoreError> {
+        for item in &self.items {
+            if item.extras.len() > 24
+                || item.extras.iter().any(|(key, value)| {
+                    !crate::price_columns::valid_custom_key(key)
+                        || value.chars().count() > 2000
+                        || value
+                            .chars()
+                            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                })
+            {
+                return Err(CoreError::Invalid);
+            }
+            if !item.pais_origen.is_empty() && !nonempty(&item.pais_origen, 255) {
+                return Err(CoreError::Invalid);
+            }
+        }
         match style {
             "bid" => self.calculate(true, require_origin),
             "std" => self.calculate(false, require_origin),
@@ -121,7 +149,7 @@ impl LotInput {
                 || !nonempty(&item.fecha_entrega, 255)
                 || !nonempty(&item.unidad, 255)
                 || (bid && require_origin && !nonempty(&item.pais_origen, 255))
-                || (!bid && (!item.pais_origen.is_empty() || item.transporte != "0.00"))
+                || (!bid && item.transporte != "0.00")
             {
                 return Err(CoreError::Invalid);
             }
@@ -320,7 +348,7 @@ impl TenderService {
         let mut tx = self.begin(actor, "editar").await?;
         let exp = load(&mut tx, id).await?;
         editable(&exp, version)?;
-        input.total_for_style(config(&exp, numero)?)?;
+        input.total_for_columns(config(&exp, numero)?, exp.price_columns.as_deref())?;
         sqlx::query("INSERT INTO licitaciones_lotes(expediente_id,numero,items_json,tamano_tabla) VALUES (?,?,?,COALESCE(?, '7')) ON DUPLICATE KEY UPDATE items_json=VALUES(items_json),tamano_tabla=COALESCE(?,tamano_tabla)")
             .bind(id).bind(numero).bind(serde_json::to_value(input.items).map_err(|_|CoreError::Invalid)?).bind(&tamano_tabla).bind(&tamano_tabla).execute(&mut *tx).await?;
         bump(&mut tx, actor, id, version).await?;
@@ -335,6 +363,7 @@ mod tests {
     use super::*;
     fn item() -> LotItem {
         LotItem {
+            extras: Default::default(),
             descripcion: "Equipo".into(),
             pais_origen: "Honduras".into(),
             fecha_entrega: "30 días".into(),

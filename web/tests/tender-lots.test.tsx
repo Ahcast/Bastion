@@ -41,6 +41,40 @@ const access: Access = { is_system_administrator:true, modules:[], permissions:[
 const record: Expedient = { id: 7, name:'', version:1, state:'borrador', forms:[], variables:[{key:'lotes', label:'Lotes', kind:'integer', value:'2'}, {key:'stylo', label:'Estilo', kind:'text', value:'bid'}] };
 const item = {descripcion:'Equipo', pais_origen:'China', fecha_entrega:'30 días', cantidad:'2.5', unidad:'und', transporte:'10.00', precio_unitario:'100.00'};
 
+test('custom columns belong to the expediente and retain item values when hidden', async () => {
+  let current = record;
+  const writes: {path:string; body:Record<string,unknown>}[] = [];
+  const api = new ApiClient('https://example.test', async (url, init = {}) => {
+    const path = new URL(String(url)).pathname;
+    if (init.method === 'PUT') {
+      const body = JSON.parse(String(init.body));
+      writes.push({path, body});
+      current = {...current, version: current.version + 1, ...(path.endsWith('columnas-precios') ? {price_columns:body.columns} : {})};
+      return Response.json(current);
+    }
+    return Response.json({numero:Number(path.split('/').at(-1)),items:[item],total:'297.50',version:current.version});
+  });
+  const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')!.set!;
+  try {
+    await act(async () => root.render(<NavigationGuardProvider><CoreContext.Provider value={{api,access,notify:()=>{}}}><TenderLots record={record} latest={()=>current} editable saved={value=>{current=value;}} /></CoreContext.Provider></NavigationGuardProvider>));
+    const name = [...container.querySelectorAll<HTMLInputElement>('input')].find(input=>input.placeholder==='Marca, modelo, garantía…')!;
+    await act(async () => {setter.call(name,'Marca');name.dispatchEvent(new Event('input',{bubbles:true}));});
+    await act(async () => [...container.querySelectorAll('button')].find(button=>button.textContent==='Agregar columna')!.click());
+    const custom = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Marca del ítem 1"]')!;
+    await act(async () => {Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value')!.set!.call(custom,'Acme');custom.dispatchEvent(new Event('input',{bubbles:true}));});
+    await act(async () => container.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+    assert.ok(writes[0]!.path.endsWith('/columnas-precios'));
+    const column = (writes[0]!.body.columns as {key:string;label:string}[]).find(value=>value.label==='Marca')!;
+    assert.equal(((writes[1]!.body.items as {extras:Record<string,string>}[])[0]!.extras)[column.key],'Acme');
+    const checkbox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(input=>input.parentElement?.textContent==='Marca')!;
+    await act(async () => checkbox.click());
+    assert.equal(container.querySelector('textarea[aria-label="Marca del ítem 1"]'),null);
+    await act(async () => checkbox.click());
+    assert.equal(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Marca del ítem 1"]')!.value,'Acme');
+  } finally {await act(async()=>root.unmount());container.remove();}
+});
+
 test('JICA edits DDP prices and origin without a second transport or tax charge', async () => {
   const jica = {...record, variables:record.variables!.map(v=>v.key==='stylo'?{...v,value:'jica'}:v)};
   const row={...item,transporte:'0.00'}; const writes:RequestInit[]=[];

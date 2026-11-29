@@ -118,10 +118,11 @@ impl TenderService {
             return Ok(result);
         }
         let id = sqlx::query(
-            "INSERT INTO licitaciones_expedientes (created_by,updated_by) VALUES (?,?)",
+            "INSERT INTO licitaciones_expedientes (created_by,updated_by,price_columns_json) VALUES (?,?,?)",
         )
         .bind(actor)
         .bind(actor)
+        .bind(serde_json::to_value(crate::price_columns::basic_columns()).map_err(|_| CoreError::Invalid)?)
         .execute(&mut *tx)
         .await?
         .last_insert_id();
@@ -645,6 +646,18 @@ pub(crate) async fn load(tx: &mut Transaction<'_, MySql>, id: u64) -> Result<Exp
     {
         return Err(CoreError::Invalid);
     }
+    let columns_json: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT price_columns_json FROM licitaciones_expedientes WHERE id=?")
+            .bind(id)
+            .fetch_one(&mut **tx)
+            .await?;
+    let price_columns: Option<Vec<crate::PriceColumn>> = columns_json
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|_| CoreError::Invalid)?;
+    if let Some(columns) = &price_columns {
+        crate::price_columns::validate(columns)?;
+    }
     Ok(Expedient {
         id: e.id,
         name: e.name,
@@ -653,6 +666,7 @@ pub(crate) async fn load(tx: &mut Transaction<'_, MySql>, id: u64) -> Result<Exp
         forms,
         variables,
         initial_forms,
+        price_columns,
     })
 }
 async fn receipt(

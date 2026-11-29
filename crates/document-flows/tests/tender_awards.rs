@@ -136,6 +136,7 @@ async fn mysql57_partial_awards_and_reviewed_invoices_preserve_permissions_and_u
             exp.version,
             LotInput {
                 items: vec![LotItem {
+                    extras: Default::default(),
                     descripcion: "Offered item".into(),
                     pais_origen: String::new(),
                     fecha_entrega: "30 días".into(),

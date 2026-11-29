@@ -194,3 +194,7 @@ El 2026-11-06 el usuario confirma seleccionar ítems y cantidades adjudicadas, e
 La descarga del PDF final y la vista previa económica usan el nombre del expediente con extensión .pdf. Para expedientes antiguos sin nombre se utiliza expediente- seguido de su ID. El encabezado de descarga conserva los caracteres Unicode mediante filename*. Los caracteres incompatibles con nombres de archivo se reemplazan por guion bajo.
 
 La vista económica guarda primero los cambios pendientes y abre una respuesta PDF privada de la API, con Content-Disposition inline y el nombre del expediente. Conserva el permiso editar y la comprobación de versión; reutiliza el trabajador y la limpieza temporal existentes. La entrega al visor no añade archivos persistentes ni botones de descarga.
+
+### Columnas de listas de precios por expediente
+
+La oferta económica permite configurar columnas compartidas por todos los lotes del expediente. Las cinco básicas son Descripción, Entrega, Cantidad, Unidad y Precio unitario. También permite mostrar u ocultar las columnas estándar y crear columnas de texto propias. Cada ítem conserva sus valores al ocultar una columna. El editor, la vista previa y el PDF final utilizan la misma configuración. Los expedientes nuevos empiezan con las cinco básicas. Los expedientes anteriores conservan su formato hasta guardar una configuración de columnas. La migración 12 agrega únicamente la configuración JSON del expediente.

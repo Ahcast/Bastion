@@ -456,6 +456,7 @@ async fn mysql57_tenders_snapshots_permissions_races_receipts_and_deletion() {
         ],
     };
     let row = || LotItem {
+        extras: Default::default(),
         descripcion: "Equipo".into(),
         pais_origen: "Honduras".into(),
         fecha_entrega: "30 días".into(),

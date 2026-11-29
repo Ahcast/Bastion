@@ -37,6 +37,17 @@ fn prepare_typst_lot_sources_with_sizes(
     total_pages: u32,
     lot_template: &str,
 ) -> Result<TypstLotSources, CoreError> {
+    prepare_typst_lot_sources_with_columns(variables, lots, sizes, total_pages, lot_template, None)
+}
+
+fn prepare_typst_lot_sources_with_columns(
+    variables: &[GlobalVariable],
+    lots: &BTreeMap<u32, Vec<LotItem>>,
+    sizes: &BTreeMap<u32, String>,
+    total_pages: u32,
+    lot_template: &str,
+    columns: Option<&[crate::PriceColumn]>,
+) -> Result<TypstLotSources, CoreError> {
     if total_pages == 0 || lot_template.len() > 100_000 {
         return Err(CoreError::Invalid);
     }
@@ -75,6 +86,13 @@ fn prepare_typst_lot_sources_with_sizes(
     }
     data.insert("total_paginas".into(), json!(total_pages));
     let mut files = crate::globals_typst::prepare_global_typst_sources(variables, total_pages)?;
+    if let Some(columns) = columns {
+        crate::price_columns::validate(columns)?;
+        files.insert(
+            "price-columns.json".into(),
+            serde_json::to_vec(columns).map_err(|_| CoreError::Invalid)?,
+        );
+    }
     files.insert(
         "config.json".into(),
         serde_json::to_vec(&data).map_err(|_| CoreError::Invalid)?,
@@ -89,7 +107,7 @@ fn prepare_typst_lot_sources_with_sizes(
         LotInput {
             items: items.clone(),
         }
-        .total_for_style(style)?;
+        .total_for_columns(style, columns)?;
         let json_name = format!("items{number}_{style}.json");
         let typ_name = format!("items{number}_{style}.typ");
         files.insert(
@@ -102,10 +120,14 @@ fn prepare_typst_lot_sources_with_sizes(
         } else if style == "jica" {
             "pais_origen: p.pais_origen,"
         } else {
-            ""
+            if columns.is_some() {
+                "pais_origen: p.pais_origen,"
+            } else {
+                ""
+            }
         };
         let source = format!(
-            "#let items = json(\"{json_name}\").enumerate().map(((index, p)) => (numero: index + 1, descripcion: p.descripcion, {country} fecha_entrega: p.fecha_entrega, cantidad: decimal(p.cantidad), unidad: p.unidad, precio_unitario: decimal(p.precio_unitario)))\n"
+            "#let items = json(\"{json_name}\").enumerate().map(((index, p)) => (numero: index + 1, descripcion: p.descripcion, {country} fecha_entrega: p.fecha_entrega, cantidad: decimal(p.cantidad), unidad: p.unidad, precio_unitario: decimal(p.precio_unitario), extras: p.at(\"extras\", default: (:))))\n"
         );
         files.insert(typ_name, source.into_bytes());
         let lot_name = format!("lote{number}-{style}.typ");
@@ -145,6 +167,15 @@ fn prepare_typst_lot_sources_with_sizes(
                     .join("\n")
             } else {
                 format!("{declaration}\n#show table: set text(size: tamano_tabla)\n{original}")
+            };
+            let source = if let Some(columns) = columns {
+                files.insert(
+                    format!("price-table-{number}-{style}.typ"),
+                    crate::price_columns::table_source(number, style).into_bytes(),
+                );
+                crate::price_columns::customize_template(&source, columns, number, style)?
+            } else {
+                source
             };
             files.insert(lot_name, source.into_bytes());
         }
@@ -228,12 +259,13 @@ impl crate::TenderService {
             );
             sizes.insert(number, size);
         }
-        let sources = prepare_typst_lot_sources_with_sizes(
+        let sources = prepare_typst_lot_sources_with_columns(
             &expediente.variables,
             &lots,
             &sizes,
             total_pages,
             lot_template,
+            expediente.price_columns.as_deref(),
         )?;
         let mut candidates = if economic_only {
             let mut entries = vec![crate::PdfOrderItem {
@@ -295,6 +327,7 @@ mod tests {
     }
     fn item() -> LotItem {
         LotItem {
+            extras: Default::default(),
             descripcion: "#panic(\"item\")".into(),
             pais_origen: "HN".into(),
             fecha_entrega: "30 días".into(),

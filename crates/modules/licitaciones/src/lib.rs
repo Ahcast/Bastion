@@ -12,6 +12,8 @@ mod frontmatter;
 mod globals_typst;
 pub mod image_pdf;
 mod lots;
+mod price_columns;
+pub use price_columns::{PriceColumn, PriceColumnsInput};
 mod order;
 mod pagination;
 pub mod pdf_compose;
@@ -94,6 +96,8 @@ pub struct Expedient {
     pub variables: Vec<GlobalVariable>,
     #[serde(default)]
     pub initial_forms: Vec<String>,
+    #[serde(default)]
+    pub price_columns: Option<Vec<PriceColumn>>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

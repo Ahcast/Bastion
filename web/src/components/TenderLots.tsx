@@ -1,5 +1,7 @@
 import { useRouteState, pageRoute } from '../routing.js';
 import { useEffect, useRef, useState } from 'react';
+import TenderPriceColumns, { legacyPriceColumns } from './TenderPriceColumns.js';
+import type { PriceColumn } from '../tenders.js';
 import TenderEconomicPreview from './TenderEconomicPreview.js';
 import { message } from '../api.js';
 import { Loading, Notice, useCore, useLoad } from '../ui.js';
@@ -7,12 +9,44 @@ import { useUnsavedChanges } from '../navigationGuard.js';
 import { changesDdpPricing } from '../tenders.js';
 import type { Expedient } from '../tenders.js';
 
-type Item = { descripcion: string; pais_origen: string; fecha_entrega: string; cantidad: string; unidad: string; transporte: string; precio_unitario: string };
+type Item = { descripcion: string; pais_origen: string; fecha_entrega: string; cantidad: string; unidad: string; transporte: string; precio_unitario: string; extras?: Record<string, string> };
 type Lot = { numero: number; items: Item[]; tamano_tabla?: string; total: string; version: number };
 const emptyItem = (): Item => ({ descripcion: '', pais_origen: '', fecha_entrega: '', cantidad: '', unidad: '', transporte: '0.00', precio_unitario: '' });
 
 export default function TenderLots({ record, latest = () => record, onDraftInfo, editable, saved }: { record: Expedient; latest?: () => Expedient; onDraftInfo?: (value: {numero:number; items:number; tamano_tabla?:string}[]) => void; editable: boolean; saved: (value: Expedient) => void }) {
   const { api } = useCore();
+  const initialColumns = () => record.price_columns ?? legacyPriceColumns(record.variables?.find(v => v.key === 'stylo')?.value);
+  const [columns, setColumns] = useState<PriceColumn[]>(initialColumns);
+  const columnsBaseline = useRef(JSON.stringify(initialColumns()));
+  const [columnsBusy, setColumnsBusy] = useState(false);
+  const columnsDirty = JSON.stringify(columns) !== columnsBaseline.current;
+  useEffect(() => {
+    if (!columnsDirty) {
+      const incoming = initialColumns();
+      columnsBaseline.current = JSON.stringify(incoming);
+      setColumns(incoming);
+    }
+  }, [record.price_columns, record.variables]);
+  const saveColumns = async () => {
+    if (!columnsDirty) return true;
+    setColumnsBusy(true);
+    setError('');
+    try {
+      if (columns.some(column => !column.label.trim())) throw new Error('Completa el nombre de las columnas.');
+      if (columns.filter(column => column.visible).length > 16) throw new Error('Puedes mostrar hasta 16 columnas a la vez.');
+      const updated = await api.request<Expedient>(`/api/v1/licitaciones/${record.id}/columnas-precios`, { method: 'PUT', ifMatch: latest().version, body: { columns } });
+      columnsBaseline.current = JSON.stringify(columns);
+      saved(updated);
+      return true;
+    } catch (reason) {
+      setError(message(reason));
+      return false;
+    } finally {
+      setColumnsBusy(false);
+    }
+  };
+  useUnsavedChanges(columnsDirty, columnsBusy, saveColumns, 35);
+  const visibleColumns = columns.filter(column => column.visible);
   const count = Number(record.variables?.find(v => v.key === 'lotes')?.value ?? 0);
   const style = record.variables?.find(v => v.key === 'stylo')?.value;
   const [number, setNumber] = useRouteState('lote', 1, pageRoute), [drafts, setDrafts] = useState<Record<number, Item[]>>({}), [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -34,16 +68,54 @@ export default function TenderLots({ record, latest = () => record, onDraftInfo,
   useEffect(() => { if (Number.isSafeInteger(count) && count > 0 && number > count) setNumber(1); }, [count, number]);
   const dirty = Object.entries(drafts).some(([n, value]) => JSON.stringify(value) !== (baseline.current[Number(n)] ?? '[]')) || Object.entries(sizes).some(([n,value]) => value !== (sizeBaseline.current[Number(n)] ?? '7'));
   useEffect(() => { onDraftInfo?.([...new Set([...Object.keys(drafts), ...Object.keys(sizes)])].filter(n => JSON.stringify(drafts[Number(n)] ?? []) !== (baseline.current[Number(n)] ?? '[]') || (sizes[Number(n)] ?? '7') !== (sizeBaseline.current[Number(n)] ?? '7')).map(n => ({ numero:Number(n), items:(drafts[Number(n)] ?? []).length, tamano_tabla:sizes[Number(n)] ?? '7' }))); }, [drafts, sizes, onDraftInfo]);
-  const save = async () => { setBusy(true); setError(''); try { const current = latest(); const maximum = Number(current.variables?.find(v => v.key === 'lotes')?.value ?? 0), currentStyle = current.variables?.find(v => v.key === 'stylo')?.value; const resetPricing = changesDdpPricing(pricingStyle.current,currentStyle); const currentDrafts = resetPricing ? {} : draftsRef.current; const kept: Record<number, Item[]> = {}, keptSizes: Record<number,string> = {}; for (const n of new Set([...Object.keys(currentDrafts), ...Object.keys(sizesRef.current)])) { const value = currentDrafts[Number(n)] ?? []; if (Number(n) > maximum) { delete baseline.current[Number(n)]; delete sizeBaseline.current[Number(n)]; continue; } const normalized = currentStyle === 'std' ? value.map(item => ({ ...item, pais_origen:'', transporte:'0.00' })) : currentStyle === 'jica' ? value.map(item => ({...item,transporte:'0.00'})) : value; const size = sizesRef.current[Number(n)] ?? '7'; if (!/^\d+(?:\.\d{1,2})?$/.test(size) || Number(size) < 1 || Number(size) > 100) throw new Error(`El tamaño del lote ${n} debe ser un número entre 1 y 100 pt.`); kept[Number(n)] = normalized; keptSizes[Number(n)] = size; if (JSON.stringify(normalized) === (baseline.current[Number(n)] ?? '[]') && size === (sizeBaseline.current[Number(n)] ?? '7')) continue; const updated = await api.request<Expedient>(`/api/v1/licitaciones/${record.id}/lotes/${n}`, { method:'PUT', ifMatch:latest().version, body:{ items:normalized, tamano_tabla:size } }); baseline.current[Number(n)] = JSON.stringify(normalized); sizeBaseline.current[Number(n)] = size; saved(updated); } pricingStyle.current = currentStyle; setDrafts(kept); setSizes(keptSizes); return true; } catch (reason) { setError(message(reason)); return false; } finally { setBusy(false); } };
+  const save = async () => { if (!await saveColumns()) return false; setBusy(true); setError(''); try { const current = latest(); const maximum = Number(current.variables?.find(v => v.key === 'lotes')?.value ?? 0), currentStyle = current.variables?.find(v => v.key === 'stylo')?.value; const resetPricing = changesDdpPricing(pricingStyle.current,currentStyle); const currentDrafts = resetPricing ? {} : draftsRef.current; const kept: Record<number, Item[]> = {}, keptSizes: Record<number,string> = {}; for (const n of new Set([...Object.keys(currentDrafts), ...Object.keys(sizesRef.current)])) { const value = currentDrafts[Number(n)] ?? []; if (Number(n) > maximum) { delete baseline.current[Number(n)]; delete sizeBaseline.current[Number(n)]; continue; } const normalized = currentStyle === 'std' ? value.map(item => ({ ...item, transporte:'0.00' })) : currentStyle === 'jica' ? value.map(item => ({...item,transporte:'0.00'})) : value; const size = sizesRef.current[Number(n)] ?? '7'; if (!/^\d+(?:\.\d{1,2})?$/.test(size) || Number(size) < 1 || Number(size) > 100) throw new Error(`El tamaño del lote ${n} debe ser un número entre 1 y 100 pt.`); kept[Number(n)] = normalized; keptSizes[Number(n)] = size; if (JSON.stringify(normalized) === (baseline.current[Number(n)] ?? '[]') && size === (sizeBaseline.current[Number(n)] ?? '7')) continue; const updated = await api.request<Expedient>(`/api/v1/licitaciones/${record.id}/lotes/${n}`, { method:'PUT', ifMatch:latest().version, body:{ items:normalized, tamano_tabla:size } }); baseline.current[Number(n)] = JSON.stringify(normalized); sizeBaseline.current[Number(n)] = size; saved(updated); } pricingStyle.current = currentStyle; setDrafts(kept); setSizes(keptSizes); return true; } catch (reason) { setError(message(reason)); return false; } finally { setBusy(false); } };
   useUnsavedChanges(dirty, busy, save, 40);
   if (!valid) return <p>Define la cantidad de lotes y el estilo en la pestaña Variables para preparar la oferta.</p>;
   if (changesDdpPricing(savedStyle,style)) return <p>Guarda el cambio de estilo en Variables antes de ingresar los precios DDP. Se solicitará confirmación para descartar los ítems anteriores.</p>;
   const change = (index: number, key: keyof Item, value: string) => setItems(current => current.map((item, i) => i === index ? { ...item, [key]: value } : item));
   return <section className="quote-section"><div className="quote-section-heading"><h3>Oferta por lote</h3><label>Lote<select value={number} disabled={busy} onChange={event => setNumber(Number(event.target.value))}>{Array.from({ length: count }, (_, i) => <option value={i + 1} key={i + 1}>Lote {i + 1}</option>)}</select></label></div>
+    <TenderPriceColumns columns={columns} editable={editable} busy={busy || columnsBusy} dirty={columnsDirty} change={setColumns} save={saveColumns} />
     {editable && <TenderEconomicPreview latest={latest} />}
     <Notice>{error || result.error}</Notice>{number <= savedCount && result.data?.numero !== number && !result.error && <Loading />}
     {(result.data?.numero === number || number > savedCount) && <form onSubmit={event => { event.preventDefault(); if (editable && !busy && !configChanged) void save(); }}>
-      <fieldset disabled={busy || !editable}><label>Tamaño de letra de la tabla (pt)<input type="number" min="1" max="100" step="0.01" required value={sizes[number] ?? '7'} onChange={event => setSizes(current => ({ ...current, [number]: event.target.value }))} /></label><div className="quote-items-wrap"><table className="quote-items-table"><thead><tr><th>Ítem</th><th>Descripción</th>{(style === 'bid' || style === 'jica') && <th>País de origen</th>}<th>Entrega</th><th>Cantidad</th><th>Unidad</th>{style === 'bid' && <th>Transporte</th>}<th>{style === 'jica' ? 'Precio unitario DDP' : 'Precio unitario'}</th><th>Acción</th></tr></thead><tbody>{items.map((item, index) => <tr key={index}><td>{index + 1}</td><td><textarea required value={item.descripcion} onChange={e => change(index,'descripcion',e.target.value)} /></td>{(style === 'bid' || style === 'jica') && <td><input required value={item.pais_origen} onChange={e => change(index,'pais_origen',e.target.value)} /></td>}<td><input required value={item.fecha_entrega} onChange={e => change(index,'fecha_entrega',e.target.value)} /></td><td><input required inputMode="decimal" value={item.cantidad} onChange={e => change(index,'cantidad',e.target.value)} /></td><td><input required value={item.unidad} onChange={e => change(index,'unidad',e.target.value)} /></td>{style === 'bid' && <td><input required inputMode="decimal" value={item.transporte} onChange={e => change(index,'transporte',e.target.value)} /></td>}<td><input required inputMode="decimal" value={item.precio_unitario} onChange={e => change(index,'precio_unitario',e.target.value)} /></td><td><button type="button" onClick={() => setItems(current => current.filter((_, i) => i !== index))}>Quitar</button></td></tr>)}</tbody></table></div>
+      <fieldset disabled={busy || !editable}><label>Tamaño de letra de la tabla (pt)<input type="number" min="1" max="100" step="0.01" required value={sizes[number] ?? '7'} onChange={event => setSizes(current => ({ ...current, [number]: event.target.value }))} /></label><div className="quote-items-wrap"><table className="quote-items-table">
+        <thead><tr>{visibleColumns.map(column => <th key={column.key}>{column.key === 'precio_unitario' && style === 'jica' ? 'Precio unitario DDP' : column.label}</th>)}<th>Acción</th></tr></thead>
+        <tbody>{items.map((item, index) => <tr key={index}>
+          {visibleColumns.map(column => {
+            const key = column.key;
+            if (key === 'numero') return <td key={key}>{index + 1}</td>;
+            if (['subtotal', 'isv', 'total'].includes(key)) return <td key={key}>{calculatedAmount(item, key, style)}</td>;
+            if (key.startsWith('custom_')) return <td key={key}><textarea aria-label={`${column.label} del ítem ${index + 1}`} maxLength={2000} value={item.extras?.[key] ?? ''} onChange={event => {
+              const value = event.target.value;
+              setItems(current => current.map((row, i) => i === index ? { ...row, extras: { ...row.extras, [key]: value } } : row));
+            }} /></td>;
+            const field = key as Exclude<keyof Item, 'extras'>;
+            const update = (value: string) => change(index, field, value);
+            return <td key={key}>{key === 'descripcion' ? <textarea required value={item.descripcion} onChange={event => update(event.target.value)} /> : <input required readOnly={key === 'transporte' && style !== 'bid'} value={key === 'transporte' && style !== 'bid' ? '0.00' : item[field]} inputMode={['cantidad', 'precio_unitario', 'transporte'].includes(key) ? 'decimal' : 'text'} onChange={event => update(event.target.value)} />}</td>;
+          })}
+          <td><button type="button" onClick={() => setItems(current => current.filter((_, i) => i !== index))}>Quitar</button></td>
+        </tr>)}</tbody>
+      </table></div>
       <div className="actions"><button type="button" onClick={() => setItems(current => [...current,emptyItem()])}>Añadir ítem</button><button className="primary" type="submit" disabled={!dirty || configChanged}>{busy ? 'Guardando…' : 'Guardar lote'}</button></div>{configChanged && <p>Usa «Guardar expediente» para guardar el estilo, la cantidad de lotes y los ítems juntos.</p>}<p>Total guardado del lote: L {result.data?.numero === number ? result.data.total : '0.00'} · {style === 'jica' ? 'DDP: incluye ISV y transporte' : 'ISV 15 %'}</p></fieldset></form>}
   </section>;
+}
+
+function calculatedAmount(item: Item, key: string, style: unknown): string {
+  const scaled = (value: string, places: number) => {
+    if (!new RegExp(`^\\d+(?:\\.\\d{1,${places}})?$`).test(value)) throw new Error('Número incompleto');
+    const [whole, fraction = ''] = value.split('.');
+    return BigInt(whole!) * 10n ** BigInt(places) + BigInt(fraction.padEnd(places, '0'));
+  };
+  try {
+    const scale = 10n ** 12n;
+    const base = scaled(item.cantidad, 12) * scaled(item.precio_unitario, 2);
+    const round = (value: bigint, divisor: bigint) => (value + divisor / 2n) / divisor;
+    const gross = round(base, scale);
+    let cents = round(base, scale);
+    if (key === 'isv') cents = style === 'jica' ? gross - round(gross * 100n, 115n) : round(base * 15n, scale * 100n);
+    if (key === 'total') cents = style === 'jica' ? gross : round(base * 115n, scale * 100n) + (style === 'bid' ? scaled(item.transporte, 2) : 0n);
+    return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`;
+  } catch {
+    return '—';
+  }
 }
