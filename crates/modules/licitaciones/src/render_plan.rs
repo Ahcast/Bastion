@@ -176,6 +176,7 @@ mod tests {
             .collect();
         TenderTypstSnapshot {
             expediente: Expedient {
+                price_columns: None,
                 id: 1,
                 name: "Expediente".into(),
                 version: 1,

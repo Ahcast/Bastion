@@ -6,6 +6,40 @@ info:
 security:
   - session: []
 paths:
+  /api/v1/licitaciones/{id}/columnas-precios:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      summary: Configurar las columnas de precios de todos los lotes del expediente
+      parameters:
+        - $ref: '#/components/parameters/Version'
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [columns]
+              properties:
+                columns:
+                  type: array
+                  maxItems: 24
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [key, label, visible]
+                    properties:
+                      key: { type: string, maxLength: 64 }
+                      label: { type: string, minLength: 1, maxLength: 80 }
+                      visible: { type: boolean }
+      responses:
+        '200': { description: Expediente actualizado con ETag fuerte }
+        '400': { description: Columnas inválidas o faltan las cinco básicas }
+        '403': { description: Sin permiso de edición }
+        '409': { description: Expediente fuera de Borrador }
+        '412': { description: Versión obsoleta }
   /api/v1/licitaciones:
     get:
       summary: Listar expedientes de empresa con permiso licitaciones/expedientes/ver
@@ -690,7 +724,7 @@ components:
       type: object
       additionalProperties: false
       required: [descripcion, pais_origen, fecha_entrega, cantidad, unidad, transporte, precio_unitario]
-      description: Cantidades y montos se envían como cadenas decimales. En STD, pais_origen es vacío y transporte es 0.00.
+      description: Cantidades y montos se envían como cadenas decimales. Las columnas propias usan extras por identificador. En STD y JICA el transporte separado es 0.00.
       properties:
         descripcion: { type: string, maxLength: 4000 }
         pais_origen: { type: string, maxLength: 255 }
@@ -699,6 +733,11 @@ components:
         unidad: { type: string, maxLength: 255 }
         transporte: { type: string, description: Hasta dos decimales }
         precio_unitario: { type: string, description: Hasta dos decimales }
+        extras:
+          type: object
+          maxProperties: 24
+          propertyNames: { type: string, pattern: "^custom_[a-z0-9_]+$", maxLength: 64 }
+          additionalProperties: { type: string, maxLength: 2000 }
     Lot:
       type: object
       required: [numero, items, tamano_tabla, total, version]
@@ -760,6 +799,17 @@ components:
         forms: { type: array, items: { $ref: '#/components/schemas/FormCopy' } }
         variables: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/GlobalVariable' } }
         initial_forms: { type: array, uniqueItems: true, items: { type: string, enum: [integridad, oferente] } }
+        price_columns:
+          type: [array, "null"]
+          description: Configuración compartida de columnas. Null conserva el formato anterior.
+          maxItems: 24
+          items:
+            type: object
+            required: [key, label, visible]
+            properties:
+              key: { type: string }
+              label: { type: string }
+              visible: { type: boolean }
         name: { type: string, maxLength: 255, description: Vacío mientras no se asigne; independiente del ID técnico. }
     ExpedientPage:
       type: object

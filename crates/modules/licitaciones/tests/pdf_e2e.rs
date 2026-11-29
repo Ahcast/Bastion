@@ -83,6 +83,26 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
         )
         .await
         .unwrap();
+    let mut columns = exp.price_columns.clone().unwrap();
+    columns
+        .iter_mut()
+        .find(|column| column.key == "descripcion")
+        .unwrap()
+        .visible = false;
+    columns.push(bastion_licitaciones::PriceColumn {
+        key: "custom_marca".into(),
+        label: "Marca del equipo".into(),
+        visible: true,
+    });
+    let exp = service
+        .save_price_columns(
+            1,
+            exp.id,
+            exp.version,
+            bastion_licitaciones::PriceColumnsInput { columns },
+        )
+        .await
+        .unwrap();
     let exp = service
         .save_lot(
             1,
@@ -91,6 +111,10 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
             exp.version,
             LotInput {
                 items: vec![LotItem {
+                    extras: std::collections::BTreeMap::from([(
+                        "custom_marca".into(),
+                        "Acme #text[marca]".into(),
+                    )]),
                     descripcion: "Equipo".into(),
                     pais_origen: "".into(),
                     fecha_entrega: "30 dias".into(),
@@ -269,6 +293,8 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
     assert!(text.status.success());
     let text = String::from_utf8(text.stdout).unwrap();
     assert!(text.contains("Paginas 2"));
+    assert!(text.contains("Marca del equipo"));
+    assert!(text.contains("Acme #text[marca]"));
     assert!(!text.contains("Integridad"));
     assert!(!text.contains("Typst legal directo"));
     assert_eq!(
@@ -286,6 +312,25 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
         Err(bastion_core::CoreError::PreconditionFailed)
     ));
     std::fs::remove_file(&output).unwrap();
+    let mut columns = exp.price_columns.clone().unwrap();
+    columns
+        .iter_mut()
+        .find(|column| column.key == "custom_marca")
+        .unwrap()
+        .visible = false;
+    let exp = service
+        .save_price_columns(
+            1,
+            exp.id,
+            exp.version,
+            bastion_licitaciones::PriceColumnsInput { columns },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        service.lot(1, exp.id, 1).await.unwrap().items[0].extras["custom_marca"],
+        "Acme #text[marca]"
+    );
     let exp = service
         .remove_attachment(1, exp.id, &direct_id, exp.version, &direct_id)
         .await
@@ -338,6 +383,7 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
             exp.version,
             LotInput {
                 items: vec![LotItem {
+                    extras: Default::default(),
                     descripcion: "Equipo JICA".into(),
                     pais_origen: "Honduras".into(),
                     fecha_entrega: "30 dias".into(),
@@ -378,6 +424,19 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
     assert!(service.process_one_pdf_job().await.unwrap());
     let sent = service.mark_sent(1, exp.id, exp.version).await.unwrap();
     assert_eq!(sent.state, "enviada");
+    assert!(matches!(
+        service
+            .save_price_columns(
+                1,
+                sent.id,
+                sent.version,
+                bastion_licitaciones::PriceColumnsInput {
+                    columns: sent.price_columns.clone().unwrap()
+                }
+            )
+            .await,
+        Err(bastion_core::CoreError::Conflict)
+    ));
     assert_eq!(sent.version, exp.version + 1);
     let ready = service.pdf_job(1, sent.id, &job.id).await.unwrap();
     assert_eq!(ready.state, "ready");

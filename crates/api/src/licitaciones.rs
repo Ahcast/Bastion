@@ -7,6 +7,10 @@ use bastion_licitaciones::{
 pub(super) fn routes(state: ApiState) -> Router<ApiState> {
     Router::new()
         .route("/api/v1/licitaciones", get(list).post(create))
+        .route(
+            "/api/v1/licitaciones/{id}/columnas-precios",
+            axum::routing::put(save_price_columns),
+        )
         .route("/api/v1/licitaciones/{id}/marcar-enviada", post(mark_sent))
         .route(
             "/api/v1/licitaciones/{id}/lotes/{numero}/adjudicacion",
@@ -427,6 +431,21 @@ async fn mark_sent(
     state
         .licitaciones
         .mark_sent(user.id, id, expected(&headers)?)
+        .await
+        .map(response)
+        .map_err(ApiError)
+}
+
+async fn save_price_columns(
+    State(state): State<ApiState>,
+    headers: axum::http::HeaderMap,
+    Path(id): Path<u64>,
+    Json(input): Json<bastion_licitaciones::PriceColumnsInput>,
+) -> Result<Response, ApiError> {
+    let user = actor(&state, &headers).await?;
+    state
+        .licitaciones
+        .save_price_columns(user.id, id, expected(&headers)?, input)
         .await
         .map(response)
         .map_err(ApiError)

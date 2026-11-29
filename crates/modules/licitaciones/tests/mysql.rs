@@ -456,6 +456,7 @@ async fn mysql57_tenders_snapshots_permissions_races_receipts_and_deletion() {
         ],
     };
     let row = || LotItem {
+        extras: Default::default(),
         descripcion: "Equipo".into(),
         pais_origen: "Honduras".into(),
         fecha_entrega: "30 días".into(),
@@ -575,7 +576,7 @@ async fn mysql57_tenders_snapshots_permissions_races_receipts_and_deletion() {
         .save_global_variables(1, exp.id, 9, ready, false)
         .await
         .unwrap();
-    let template = "#import \"items1_std.typ\": items";
+    let template = "#import \"items1_std.typ\": items\n#table(columns: 1, [Tabla])";
     sqlx::query("DELETE FROM role_permissions WHERE role_id=2 AND module_id='licitaciones' AND capability='ver'").execute(&pool).await.unwrap();
     assert!(matches!(
         tenders
