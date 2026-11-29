@@ -142,20 +142,22 @@ export default function TenderLots({ record, latest = () => record, onDraftInfo,
         <tbody>{items.map((item, index) => <tr key={index}>
           {visibleColumns.map(column => {
             const key = column.key;
-            if (key === 'numero') return <td key={key}>{index + 1}</td>;
-            if (['subtotal', 'isv', 'total'].includes(key)) return <td key={key}>{calculatedAmount(item, key, style)}</td>;
-            if (key.startsWith('custom_')) return <td key={key}><textarea aria-label={`${column.label} del ítem ${index + 1}`} maxLength={2000} value={item.extras?.[key] ?? ''} onChange={event => {
+            if (key === 'numero') return <td key={key}><div className="quote-item-total"><span>{column.label}</span><strong>{index + 1}</strong></div></td>;
+            if (['subtotal', 'isv', 'total'].includes(key)) return <td key={key}><div className="quote-item-total"><span>{column.label}</span><strong>{calculatedAmount(item, key, style)}</strong></div></td>;
+            if (key.startsWith('custom_')) return <td key={key}><label><span>{column.label}</span><textarea aria-label={`${column.label} del ítem ${index + 1}`} maxLength={2000} value={item.extras?.[key] ?? ''} onChange={event => {
               const value = event.target.value;
               setItems(current => current.map((row, i) => i === index ? { ...row, extras: { ...row.extras, [key]: value } } : row));
-            }} /></td>;
+            }} /></label></td>;
             const field = key as Exclude<keyof Item, 'extras'>;
             const update = (value: string) => change(index, field, value);
-            return <td key={key}>{key === 'descripcion' ? <textarea required value={item.descripcion} onChange={event => update(event.target.value)} /> : <input required readOnly={key === 'transporte' && style !== 'bid'} value={key === 'transporte' && style !== 'bid' ? '0.00' : item[field]} inputMode={['cantidad', 'precio_unitario', 'transporte'].includes(key) ? 'decimal' : 'text'} onChange={event => update(event.target.value)} />}</td>;
+            return <td key={key} className={key === 'descripcion' ? 'quote-item-description' : undefined}><label><span>{key === 'precio_unitario' && style === 'jica' ? 'Precio unitario DDP' : column.label}</span>{key === 'descripcion' ? <textarea required value={item.descripcion} onChange={event => update(event.target.value)} /> : <input required readOnly={key === 'transporte' && style !== 'bid'} value={key === 'transporte' && style !== 'bid' ? '0.00' : item[field]} inputMode={['cantidad', 'precio_unitario', 'transporte'].includes(key) ? 'decimal' : 'text'} onChange={event => update(event.target.value)} />}</label></td>;
           })}
           <td><button type="button" onClick={() => setItems(current => current.filter((_, i) => i !== index))}>Quitar</button>
             {hiddenBasics.length > 0 && <details><summary>Datos básicos</summary>{hiddenBasics.map(column => {
               const field = column.key as Exclude<keyof Item, 'extras'>;
-              return <label key={field}>{column.label}<input aria-required="true" inputMode={['cantidad', 'precio_unitario'].includes(field) ? 'decimal' : 'text'} aria-label={`${column.label} oculto del ítem ${index + 1}`} value={item[field]} onChange={event => change(index, field, event.target.value)} /></label>;
+              return <label key={field}>{column.label}{field === 'descripcion'
+                ? <textarea aria-required="true" aria-label={`${column.label} oculto del ítem ${index + 1}`} value={item.descripcion} onChange={event => change(index, field, event.target.value)} />
+                : <input aria-required="true" inputMode={['cantidad', 'precio_unitario'].includes(field) ? 'decimal' : 'text'} aria-label={`${column.label} oculto del ítem ${index + 1}`} value={item[field]} onChange={event => change(index, field, event.target.value)} />}</label>;
             })}</details>}
           </td>
         </tr>)}</tbody>

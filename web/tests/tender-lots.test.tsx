@@ -52,7 +52,7 @@ test('custom columns belong to the expediente and retain item values when hidden
       current = {...current, version: current.version + 1, ...(path.endsWith('columnas-precios') ? {price_columns:body.columns} : {})};
       return Response.json(current);
     }
-    return Response.json({numero:Number(path.split('/').at(-1)),items:[{...item,extras:{custom_deleted:'Obsoleto'}}],total:'297.50',version:current.version});
+    return Response.json({numero:Number(path.split('/').at(-1)),items:[{...item,descripcion:'Equipo\nAccesorios',extras:{custom_deleted:'Obsoleto'}}],total:'297.50',version:current.version});
   });
   const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')!.set!;
@@ -62,7 +62,7 @@ test('custom columns belong to the expediente and retain item values when hidden
     assert.equal(description.disabled, false);
     await act(async () => description.click());
     assert.ok(![...container.querySelectorAll('th')].some(header=>header.textContent==='Descripción'));
-    assert.equal(container.querySelector<HTMLInputElement>('input[aria-label="Descripción oculto del ítem 1"]')!.value,'Equipo');
+    assert.equal(container.querySelector<HTMLInputElement>('textarea[aria-label="Descripción oculto del ítem 1"]')!.value,'Equipo\nAccesorios');
     const name = [...container.querySelectorAll<HTMLInputElement>('input')].find(input=>input.placeholder==='Marca, modelo, garantía…')!;
     await act(async () => {setter.call(name,'Marca');name.dispatchEvent(new Event('input',{bubbles:true}));});
     await act(async () => [...container.querySelectorAll('button')].find(button=>button.textContent==='Agregar columna')!.click());
@@ -105,7 +105,7 @@ test('lot editor shows BID fields, lists all lots and sends one versioned lot', 
     assert.equal(container.querySelectorAll('select option').length,2);
     assert.ok(container.textContent?.includes('País de origen')); assert.ok(container.textContent?.includes('Transporte'));
     await act(async()=>[...container.querySelectorAll('button')].find(b=>b.textContent==='Quitar')!.click());
-    assert.equal(container.querySelectorAll('tbody tr').length,1); assert.equal(container.querySelector('tbody tr td')?.textContent,'1');
+    assert.equal(container.querySelectorAll('tbody tr').length,1); assert.equal(container.querySelector('tbody tr td strong')?.textContent,'1');
     await act(async()=>container.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
     assert.deepEqual(JSON.parse(String(writes[0]!.body)), {items:[item],tamano_tabla:'7'}); assert.equal(new Headers(writes[0]!.headers).get('if-match'),'"1"');
   } finally { await act(async()=>root.unmount());container.remove(); }
