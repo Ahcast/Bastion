@@ -555,3 +555,14 @@ PDF sintéticos revisados con/sin logo, proforma, entrega, recibo, referencias l
 ZIP backend SHA-256 `de88503e5e1a740ed58c7011832e1733e52e98c4b221c7dfe33447b47a37ff4f`; ejecutable activo `c56ff6585c90a7a657d4e2be92ebbc0cfe8a4a5ce0378166600285662edf7388`; plantilla incorporada `e7503fb34221f3ccf5aa5bac640c763ae8d10ce826ab4734ee72268dc6666f88`. BUILD, manifiestos y proceso activo cotejados. Respaldo privado de 112 tablas en `/var/backups/bastion/before-invoice-structure-20261129T070813Z`, SHA-256 `9ab6431c39427d0571fb4d144bcab4876b61415cfc6b8251626fabe2e5cbba9c`. Sin migraciones; esquema, registros de migración, configuración y activaciones cotejados antes/después. Se preserva el worker PDF existente.
 
 Bluehost conserva `5cb0827bc64c60d8661535a83fedd5a4f9eba421`, config.js y reglas Apache. Readiness HTTPS 200; listado y vistas PDF de factura, entrega y recibo sin sesión 401. El cambio afecta únicamente la presentación: conserva importes, numeración y reglas de negocio. La identidad de caché incorpora la plantilla; abrir nuevamente el PDF recupera la presentación nueva.
+
+
+## Inicio centrado en facturas emitidas — 2026-11-29, Honduras
+
+Decisión corregida por el propietario: la tarjeta principal muestra **Facturas emitidas**, incluidas las Enviado y Pagado, y excluye borradores y eliminadas. Debajo conserva total facturado, saldo pendiente, estados, gráfico de monto facturado y tabla reciente con número fiscal. El pago completo deja la factura visible con saldo cero. Se mantienen los períodos Mes/Año/Todo, las autorizaciones y el diseño del panel.
+
+AWS y Bluehost activaron `c1b1b3c5a4407e6d31d900abb452486dbf8b436f` con [Core checks 46236303874 aprobados](https://github.com/Ahcast/Bastion/actions/runs/46236303874). Pasaron las seis pruebas del dashboard, TypeScript, compilación, auditorías y pruebas MySQL de emisión, pagos parciales/completos, eliminación lógica, períodos y permisos. Esta decisión sustituye el filtro exclusivo de saldo pendiente de la publicación inmediatamente anterior.
+
+Ejecutable activo SHA-256 `8f64aaf424107e9ab41a4ba439bb03ecb121edb17c5878d4c51b79e9de0be871`, paquete backend `0e16288508e7772dc2ac7fd9da329197b1de01ce8ad516f539907d57a47b062e`; frontend `31e892129959b4e9585e1f0a2037801b127b0b9e88bfa2d60e8bfe218aa98ee4`. Se verificaron manifiestos, 55 archivos frontend instalados, 53 recursos públicos y tres rutas SPA. Readiness HTTPS 200 y dashboard anónimo 401; servicios de API, respaldos, Scout y PDF activos.
+
+Se conservan backend previo `421e95b`, configuración, activaciones y respaldo S3 ya verificado. Bluehost conserva config.js, reglas Apache, assets anteriores y respaldo privado de 7,158,028 bytes, SHA-256 `d35a6dd2549ce0cc576c55028de9eb05ce2563b6785a1b6370746a74a523dc54`. Transferencias temporales retiradas. No hubo migraciones, cambios de facturas/pagos ni datos de prueba en producción.
