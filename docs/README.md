@@ -335,3 +335,7 @@ Publicado en Bluehost el 2026-11-20 con `71d210c`: enlaces nativos del menú, Aj
 ## Cierre operativo del alcance publicado — 2026-11-20
 
 Por autorización de Marco se actualizó el backend a `71d210c`, se comprobó correo autenticado con recepción confirmada y se ensayó recuperación integral real en aislamiento. Se verificaron 112 tablas, 104 objetos, 10 archivos locales y 41 documentos comerciales con sus cálculos; controles de CSRF/permisos y PDF aprobados. No se crearon cuentas ni datos de prueba en producción y se retiró el entorno temporal. La migración histórica permanece pendiente por decisión del propietario. [Estado vigente, alcance y evidencia](21-cierre-operativo-produccion.md).
+
+## Menú lateral automático — 2026-11-28
+
+El menú inicia oculto en computadora y celular y se cierra al seleccionar un módulo. El botón ☰ permite abrirlo nuevamente. Se conservan permisos, guardas de cambios sin guardar y enlaces en nuevas pestañas. Ver [comportamiento del menú](14-navegacion-web.md#menú-lateral-automático--2026-11-28).

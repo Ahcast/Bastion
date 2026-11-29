@@ -2,6 +2,12 @@
 
 Decisión del propietario, 2026-11-18: todos los módulos y pantallas web deben tener navegación por URL, Atrás/Adelante y enlaces directos, conservando permisos. El cliente sigue siendo React/TypeScript compilado con Vite y servido estáticamente en Bluehost; la API Rust y MySQL no cambian.
 
+## Menú lateral automático — 2026-11-28
+
+El menú inicia oculto en computadora y celular para dejar espacio al área de trabajo. El botón ☰, con etiqueta accesible «Mostrar menú lateral», permite abrirlo. Seleccionar un módulo mediante clic normal o teclado vuelve a ocultarlo, incluso al seleccionar el módulo actual. En celular también se conservan el fondo de cierre, Escape y la gestión de foco.
+
+El cierre sólo afecta la presentación: la navegación conserva permisos y avisos de cambios sin guardar. Si se cancela la salida, el documento permanece abierto con sus cambios y el menú puede volver a abrirse. Ctrl/Cmd+clic, botón central y «Abrir en otra pestaña» conservan el menú y el documento de la pestaña original. No hay temporizadores que interrumpan la lectura del menú.
+
 ## Contrato
 
 - `web/src/routes.ts` centraliza rutas, parámetros admitidos y comprobaciones de acceso. `web/src/navigation.ts` sigue siendo la fuente de menú y permisos por sección; no se duplican roles ni se cambia el JSON de permisos.

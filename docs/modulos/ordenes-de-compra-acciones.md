@@ -45,3 +45,13 @@ El límite compartido de 1600 px del contenedor principal dejaba espacio sin apr
 La tabla conserva sus siete columnas y encabezados también en móvil, con un ancho mínimo de 900 px y desplazamiento horizontal dentro de su contenedor. Se anula únicamente para este listado la conversión compartida a tarjetas. No se oculta el desbordamiento de la página para disimular problemas de ancho. Acciones conserva su portal al body y su reposicionamiento al desplazar la tabla.
 
 La prueba Chromium `web/qa/order-table.cjs` usa respuestas sintéticas locales, mide el ancho del documento, contenedor y tabla y comprueba que Acciones esté fuera del contenedor y dentro del viewport. Requiere un frontend construido, playwright-core disponible en NODE_PATH y Chrome instalado (QA_CHROME permite indicar su ubicación). Cubre de 320 a 2560 px, menú lateral abierto y contraído, navegación móvil y desplazamiento horizontal, con capturas y mediciones en .tools/order-table-width/qa.
+
+Despliegue del ajuste de ancho verificado el 2026-11-28 en Bluehost desde `08d94ea`: 15 disposiciones Chromium entre 320 y 2560 px, menú lateral abierto/contraído y Acciones visible tras desplazar la tabla. Pasaron las 199 pruebas del frontend y su job de CI. Se verificaron respaldo, archivos y HTTPS. El workflow general conserva un fallo por el aviso previo RustSec de url 2.5.8; no se publicó backend ni se alteró la auditoría. Véase docs/09-despliegue.md.
+
+## Adaptación a la columna principal y texto sin superposición — 2026-11-28
+
+La regla compartida de Cotizaciones aplicaba white-space:nowrap al cliente (tercera columna de Órdenes). El cliente conservaba además un máximo de ancho y sus textos podían invadir la fecha aunque el contenedor no desbordara la página. Se restablece el salto de línea del cliente y las referencias, incluidos textos largos sin espacios, sin truncar ni ocultar información.
+
+La tabla reduce su mínimo a 680 px, adapta las celdas al ancho real de su contenedor mediante una consulta de contenedor y mantiene el desplazamiento interno por debajo de ese mínimo. Los botones de filtro ocupan su propia fila. Esto permite que con 1024 px y lateral abierto la tabla se ajuste a los 712 px disponibles, sin desplazamiento innecesario. Se conservan las siete columnas y el portal de Acciones.
+
+La prueba Chromium se amplía a 25 disposiciones en 15 anchos. Incluye clientes/referencias largos con y sin espacios; mide los rectángulos de cada fragmento de texto para detectar invasión de celdas vecinas, exige que la tabla quepa cuando el área disponible alcanza el mínimo y comprueba desplazamiento, menú lateral y Acciones.

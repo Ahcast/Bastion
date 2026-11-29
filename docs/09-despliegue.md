@@ -463,3 +463,13 @@ Chrome recibió la nueva fecha de extracción y dejó de mostrar el aviso de cob
 Se mantienen el temporizador de 13:05 a 18:05, bloqueo común, perfil privado de Licitación,
 configuración y pipeline de Compra Menor. Esta recuperación modifica únicamente el escáner;
 no requiere despliegue de frontend, reinicio de API ni migraciones.
+
+## Órdenes: tabla a todo el ancho y desplazamiento interno — 2026-11-28
+
+Se publicó únicamente en Bluehost el frontend `08d94ead2dac64cb28371cd91be8653f128a9b44`, sobre `71d210c44926d906287eefe78a69a85e8246efc9`. La limitación venía de max-width:1600px en .content y de la conversión global de tablas a tarjetas en móvil. El CSS de Órdenes amplía su contenedor padre cuando contiene el listado, conserva padding y espacio del menú lateral y mantiene siete columnas y encabezados con desplazamiento horizontal interno. El editor y los demás módulos conservan su disposición.
+
+Pasaron tipos, las 199 pruebas locales del frontend, compilación y [frontend-auth de CI](https://github.com/Ahcast/Bastion/actions/runs/46227706852/job/141236376174); formato también aprobado. Chromium verificó 15 disposiciones en diez anchos, de 320 a 2560 px, tanto sobre la compilación local como sobre el artifact oficial. Se midieron columna principal, contenido, tabla y ancho del documento, con menú lateral abierto/contraído, navegación móvil y Acciones abierto tras desplazar horizontalmente la tabla. El menú permanece en el portal al body y dentro del viewport. En 2560 px con lateral abierto, el contenido pasó de 1600 a 2312 px y la tabla ocupa 2248 px descontando padding. En 320 px el contenedor mide 296 px y el documento sigue midiendo 320 px.
+
+El workflow global no se considera aprobado: [rust-dependency-security](https://github.com/Ahcast/Bastion/actions/runs/46227706852/job/141236375978) rechazó RUSTSEC-2026-0592 para url 2.5.8, ya presente en Cargo.lock antes de este cambio. No se modificó ni exceptuó la auditoría. Esta publicación está limitada al artifact estático cuyo job de frontend fue aprobado; no se instaló el backend ni se cambiaron dependencias Rust, MySQL, configuración o activaciones. El aviso de la dependencia Rust queda pendiente de atención propia.
+
+ZIP, paquete, BUILD y manifiestos del frontend verificados antes de instalar. Se creó y cotejó un respaldo privado de 6 002 904 bytes, SHA-256 `3701643cd5e7c524b96c329d48a4c2bc968ab3be2ff248c020a6a4e776129f5e`. Se conservaron config.js, reglas Apache/CSP, iconos y assets anteriores. Se comprobaron 55 archivos instalados y 53 recursos públicos por HTTPS; Órdenes y Facturas respondieron 200 como SPA y readiness 200. Se retiró el paquete de transferencia temporal. No se crearon documentos comerciales de prueba en producción.

@@ -23,7 +23,7 @@ async function main() {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.QA_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
   const evidence = [];
   try {
-    for (const width of baseline ? [2560, 390] : [2560, 1920, 1440, 1024, 820, 800, 768, 640, 390, 320]) {
+    for (const width of baseline ? [2560, 390] : [2560, 1920, 1600, 1440, 1366, 1280, 1152, 1024, 900, 820, 800, 768, 640, 390, 320]) {
       const page = await browser.newPage({ viewport: { width, height: width < 640 ? 740 : 1000 }, isMobile: width < 640, hasTouch: width < 640 });
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -35,7 +35,7 @@ async function main() {
         else if (endpoint.endsWith('/bootstrap/status')) data = { setup_required: false };
         else if (endpoint.endsWith('/auth/me')) data = { user: { id: 1, name: 'Prueba de diseño', email: 'qa@example.invalid', role: 'Pruebas' } };
         else if (endpoint.endsWith('/auth/access')) data = { is_system_administrator: true, modules: ['ordenes_compra', 'facturas'].map(module_id => ({ module_id, display_name: module_id })), permissions: [] };
-        else if (endpoint === '/api/v1/ordenes-compra') data = { items: [1, 2, 3].map(id => ({ id, version: 1, n_orders: 'OC-2026-00018' + id, n_bill: '000-001-01-0001234' + id, client_name: id === 1 ? 'Cliente de prueba con nombre comercial extenso y varias sucursales' : 'Cliente de prueba ' + id, order_date: '2026-11-28', total: '1234567.89', status: 'Pendiente' })), has_more: false };
+        else if (endpoint === '/api/v1/ordenes-compra') data = { items: [1, 2, 3].map(id => ({ id, version: 1, n_orders: id === 3 ? 'OC' + 'Z'.repeat(92) : 'OC-2026-00018' + id, n_bill: id === 3 ? '0'.repeat(90) : '000-001-01-0001234' + id, client_name: id === 1 ? 'Cliente de prueba ' + 'Sucursal de demostración con nombre extendido '.repeat(4) : id === 3 ? 'ClienteSinEspacios'.repeat(14) : 'Cliente de prueba ' + id, order_date: '2026-11-28', total: '1234567.89', status: 'Pendiente' })), has_more: false };
         else throw Error('Unexpected synthetic endpoint: ' + endpoint);
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data), headers: { 'Access-Control-Allow-Origin': `http://127.0.0.1:${server.address().port}`, 'Access-Control-Allow-Credentials': 'true' } });
       });
@@ -55,7 +55,18 @@ async function main() {
           assert.ok(Math.abs(dimensions.wrapper.width - (dimensions.content.width - dimensions.padding)) <= 1, `wrapper does not fill content at ${width}`);
           assert.ok(dimensions.wrapper.left >= dimensions.main.left && dimensions.wrapper.right <= dimensions.main.right + 1);
           assert.equal(dimensions.columns, 7); assert.ok(dimensions.visibleHeaders); assert.equal(dimensions.tableDisplay, 'table');
-          if (dimensions.wrapperClient < 900) assert.ok(dimensions.wrapperScroll > dimensions.wrapperClient, `missing local scroll at ${width}`);
+          if (dimensions.wrapperClient < 680) assert.ok(dimensions.wrapperScroll > dimensions.wrapperClient, `missing local scroll at ${width}`);
+          else assert.ok(dimensions.wrapperScroll <= dimensions.wrapperClient + 1, `table does not adapt to main column at ${width}/${sidebar}: ${JSON.stringify(dimensions)}`);
+          const textOverflow = await page.locator('.order-list tbody td').evaluateAll(cells => cells.flatMap(cell => {
+            const box = cell.getBoundingClientRect(), walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), overflow = [];
+            while (walker.nextNode()) {
+              const node = walker.currentNode; if (!node.textContent.trim()) continue;
+              const range = document.createRange(); range.selectNodeContents(node);
+              if ([...range.getClientRects()].some(rect => rect.left < box.left - 1 || rect.right > box.right + 1 || rect.top < box.top - 1 || rect.bottom > box.bottom + 1)) overflow.push({ column: cell.cellIndex, text: node.textContent.slice(0, 40) });
+            }
+            return overflow;
+          }));
+          assert.deepEqual(textOverflow, [], `text overlaps neighboring cells at ${width}/${sidebar}`);
           await page.locator('.order-list .table-wrap').evaluate(element => { element.scrollLeft = element.scrollWidth; });
           await page.getByRole('button', { name: 'Acciones de OC-2026-000181', exact: true }).click();
           const menu = page.getByRole('menu'); await menu.waitFor();
