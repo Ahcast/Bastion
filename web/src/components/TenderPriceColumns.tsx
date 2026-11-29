@@ -34,7 +34,7 @@ export default function TenderPriceColumns({ columns, editable, busy, dirty, cha
     <p>Esta configuración se aplica a todos los lotes del expediente y a su PDF. Las cinco columnas básicas son obligatorias. Ocultar columnas conserva sus valores.</p>
     <fieldset disabled={busy || !editable}>
       {options.map(column => <div className="row" key={column.key}>
-        <label><input type="checkbox" checked={column.visible} disabled={basicPriceKeys.includes(column.key)} onChange={event => update(column.key, { visible: event.target.checked })} />{column.label}</label>
+        <label className="checkbox"><input type="checkbox" checked={column.visible} disabled={basicPriceKeys.includes(column.key)} onChange={event => update(column.key, { visible: event.target.checked })} />{column.label}</label>
         {column.key.startsWith('custom_') && <>
           <input aria-label={`Nombre de columna ${column.label}`} value={column.label} maxLength={80} onChange={event => update(column.key, { label: event.target.value })} />
           <button type="button" onClick={() => change(options.filter(value => value.key !== column.key))}>Eliminar columna {column.label}</button>

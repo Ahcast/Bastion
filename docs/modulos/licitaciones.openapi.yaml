@@ -724,7 +724,7 @@ components:
       type: object
       additionalProperties: false
       required: [descripcion, pais_origen, fecha_entrega, cantidad, unidad, transporte, precio_unitario]
-      description: Cantidades y montos se envían como cadenas decimales. En STD, pais_origen es vacío y transporte es 0.00.
+      description: Cantidades y montos se envían como cadenas decimales. Las columnas propias usan extras por identificador. En STD y JICA el transporte separado es 0.00.
       properties:
         descripcion: { type: string, maxLength: 4000 }
         pais_origen: { type: string, maxLength: 255 }
@@ -733,6 +733,11 @@ components:
         unidad: { type: string, maxLength: 255 }
         transporte: { type: string, description: Hasta dos decimales }
         precio_unitario: { type: string, description: Hasta dos decimales }
+        extras:
+          type: object
+          maxProperties: 24
+          propertyNames: { type: string, pattern: "^custom_[a-z0-9_]+$", maxLength: 64 }
+          additionalProperties: { type: string, maxLength: 2000 }
     Lot:
       type: object
       required: [numero, items, tamano_tabla, total, version]
@@ -794,6 +799,17 @@ components:
         forms: { type: array, items: { $ref: '#/components/schemas/FormCopy' } }
         variables: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/GlobalVariable' } }
         initial_forms: { type: array, uniqueItems: true, items: { type: string, enum: [integridad, oferente] } }
+        price_columns:
+          type: [array, "null"]
+          description: Configuración compartida de columnas. Null conserva el formato anterior.
+          maxItems: 24
+          items:
+            type: object
+            required: [key, label, visible]
+            properties:
+              key: { type: string }
+              label: { type: string }
+              visible: { type: boolean }
         name: { type: string, maxLength: 255, description: Vacío mientras no se asigne; independiente del ID técnico. }
     ExpedientPage:
       type: object
