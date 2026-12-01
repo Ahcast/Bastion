@@ -283,6 +283,11 @@ async fn mysql57_drafts_atomic_receipts_permissions_versions_and_disable() {
         .unwrap();
     assert_eq!(after_delete.items.len(), 1);
     assert_eq!(after_delete.items[0].id, a.id);
+    assert_eq!(
+        after_delete.items[0].subtotal,
+        updated.calculation.totals.subtotal
+    );
+    assert_ne!(after_delete.items[0].subtotal, after_delete.items[0].total);
     core.admin()
         .set_module_enabled(1, "facturas", false)
         .await

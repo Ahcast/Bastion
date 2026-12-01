@@ -118,12 +118,14 @@ test('invoice dropdown preserves the nine requested actions, permissions, keyboa
     const calls: string[] = [];
     const api = new ApiClient('https://example.test', async (url, init = {}) => {
       calls.push(init.method ?? 'GET');
-      return Response.json(new URL(String(url)).pathname.endsWith('/7') ? draft : { items: [{ ...draft, client_name: input.client_name, invoice_date: input.invoice_date, total: '115.00', balance: '115.00', item_count: 1 }], page: 1, page_size: 25, has_more: false });
+      return Response.json(new URL(String(url)).pathname.endsWith('/7') ? draft : { items: [{ ...draft, client_name: input.client_name, invoice_date: input.invoice_date, subtotal: '100.00', total: '115.00', balance: '115.00', item_count: 1 }], page: 1, page_size: 25, has_more: false });
     });
     const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
     const click = async (button: HTMLButtonElement | null | undefined) => { assert.ok(button); await act(async () => button.click()); };
     try {
       await act(async () => root.render(<NavigationGuardProvider><CoreContext.Provider value={{ api, access: editable ? editorAccess : access, notify: () => {} }}><Facturas /></CoreContext.Provider></NavigationGuardProvider>));
+      assert.equal(container.querySelector('[data-label="Subtotal (HNL)"]')?.textContent, '100.00');
+      assert.equal(container.querySelector('[data-label="Total (HNL)"]')?.textContent, '115.00');
       const trigger = container.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
       await click(trigger);
       let items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];

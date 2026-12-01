@@ -171,6 +171,7 @@ pub struct InvoiceSummary {
     pub invoice_date: String,
     pub item_count: u64,
     pub status: String,
+    pub subtotal: String,
     pub total: String,
     pub balance: String,
 }

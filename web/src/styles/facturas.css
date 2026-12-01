@@ -1,7 +1,12 @@
 .invoice-focus-heading{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .invoice-totals dt,.invoice-totals dd{min-width:0;overflow-wrap:anywhere}
 .invoice-editor input,.invoice-editor textarea,.invoice-editor select{min-width:0}
-.invoice-list td:nth-child(6),.invoice-list th:nth-child(6){text-align:right}
+@media(min-width:641px){
+ .invoice-list :is(th,td):is(:first-child,:nth-child(3),:nth-child(4)){width:1%;padding-inline:8px}
+ .invoice-list :is(th,td):nth-child(4){padding-inline:4px;text-align:center}
+ .invoice-list :is(th,td):nth-child(n+5):nth-child(-n+7){text-align:right}
+}
+.invoice-list .quote-money{text-align:right}
 .invoice-general-fields{grid-template-columns:minmax(250px,2fr) minmax(130px,.9fr) minmax(140px,.8fr) minmax(120px,.7fr) minmax(90px,.6fr)}
 .invoice-col-description{width:28%}.invoice-col-price{width:10%}.invoice-col-quantity{width:8%}.invoice-col-discount{width:17%}.invoice-col-tax{width:11%}.invoice-col-total{width:12%}.invoice-col-remove{width:4%}
 .invoice-expenses{border:1px solid var(--line);background:var(--panel)}
@@ -11,5 +16,5 @@
 .invoice-expense:last-child{border-bottom:0}
 .invoice-expense .quote-remove{font-size:12px;min-height:40px}
 @media(max-width:1150px){.invoice-general-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:640px){.invoice-list td:nth-child(6){text-align:left}.invoice-general-fields>label:last-child{grid-column:auto}.invoice-expense{grid-template-columns:minmax(0,1fr)}.invoice-expense .quote-remove{justify-self:end}.invoice-totals dd{white-space:normal;text-align:right}}
+@media(max-width:640px){.invoice-general-fields>label:last-child{grid-column:auto}.invoice-expense{grid-template-columns:minmax(0,1fr)}.invoice-expense .quote-remove{justify-self:end}.invoice-totals dd{white-space:normal;text-align:right}}
 @media(max-width:390px){.invoice-totals dl>div{flex-wrap:wrap;gap:4px 12px}.invoice-totals dd{margin-left:auto;text-align:right}}

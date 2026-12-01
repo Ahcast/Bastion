@@ -348,7 +348,7 @@ components:
         calculation: {$ref: '#/components/schemas/Calculation'}
     Summary:
       type: object
-      required: [id, version, client_name, order_number, invoice_date, status, total, balance, item_count]
+      required: [id, version, client_name, order_number, invoice_date, status, subtotal, total, balance, item_count]
       properties:
         invoice_number: {type: [string, 'null']}
         paid_total: {type: string}
@@ -358,6 +358,7 @@ components:
         order_number: {type: string}
         invoice_date: {type: string, format: date}
         status: {type: string, enum: [Borrador, Enviado, Pagado]}
+        subtotal: {type: string, description: Subtotal del cálculo guardado de la factura en HNL.}
         total: {type: string}
         balance: {type: string}
         item_count: {type: integer}

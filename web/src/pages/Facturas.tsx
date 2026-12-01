@@ -62,7 +62,15 @@ function Workspace({ initialId }: { initialId?: number }) {
     <section className="quote-list invoice-list" aria-labelledby="invoice-list-title"><div className="quote-list-heading"><h2 id="invoice-list-title">Listado de facturas</h2>{result.data && <span>{result.data.items.length} en esta página</span>}</div>
     <DocumentListFilters kind="invoices" value={filters.draft} change={filters.setDraft} apply={filters.apply} clear={filters.clear} busy={busy} />
     <Notice>{error || result.error}</Notice>{initialId && error && <button disabled={busy} onClick={() => void open(initialId, 'edit')}>Reintentar abrir documento convertido</button>}{result.error && <button onClick={result.reload}>Reintentar consulta</button>}
-    {result.data ? <><Table columns={['Factura / referencia', 'Cliente', 'Fecha', 'Ítems', 'Total (HNL)', 'Saldo (HNL)', 'Estado', 'Acciones']} rows={result.data.items.map(row => [<span className="quote-number">{row.invoice_number ?? `Borrador ${row.id}`}</span>, <div className="quote-list-client">{row.client_name || 'Sin cliente'}{row.order_number && <small>{row.order_number}</small>}</div>, row.invoice_date, row.item_count, <span className="quote-money">{row.total}</span>, <span className="quote-money">{row.balance}</span>, <span className="quote-status" data-state={row.status}>{row.status}</span>, <InvoiceActions number={`borrador de factura ${row.id}`} busy={busy} actions={[
+    {result.data ? <><Table columns={['Factura / referencia', 'Cliente', 'Fecha', 'Ítems', 'Subtotal (HNL)', 'Total (HNL)', 'Saldo (HNL)', 'Estado', 'Acciones']} rows={result.data.items.map(row => [
+      <span className="quote-number">{row.invoice_number ?? `Borrador ${row.id}`}</span>,
+      <div className="quote-list-client">{row.client_name || 'Sin cliente'}{row.order_number && <small>{row.order_number}</small>}</div>,
+      row.invoice_date, row.item_count,
+      <span className="quote-money">{row.subtotal ?? '—'}</span>,
+      <span className="quote-money">{row.total}</span>,
+      <span className="quote-money">{row.balance}</span>,
+      <span className="quote-status" data-state={row.status}>{row.status}</span>,
+      <InvoiceActions number={`borrador de factura ${row.id}`} busy={busy} actions={[
       { label: 'Ver', run: () => void open(row.id, 'view') },
       { label: 'Editar', disabled: !editable || row.status==='Pagado', reason: !editable ? 'Sin permiso de edición' : row.status==='Pagado' ? 'Una factura pagada no se edita' : undefined, run: () => void open(row.id, 'edit') },
       { label: 'Marcar como enviado', disabled: !editable || row.status!=='Borrador', reason: !editable ? 'Sin permiso de edición' : row.status!=='Borrador' ? 'La factura ya fue emitida' : undefined, run:()=>setCommand({invoice:row,action:'sent'}) },

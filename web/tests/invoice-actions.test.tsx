@@ -14,7 +14,7 @@ for(const name of ['document','HTMLElement','HTMLInputElement','HTMLTextAreaElem
 Object.assign(globalThis,{window,IS_REACT_ACT_ENVIRONMENT:true});
 const {act}=await import('react');const {createRoot}=await import('react-dom/client');after(()=>window.happyDOM.abort());
 const access:Access={is_system_administrator:false,modules:[{module_id:'facturas',display_name:'Facturas'}],permissions:['ver','editar','eliminar'].map(capability=>({module_id:'facturas',scope_key:'documentos',capability}))};
-const row:InvoiceSummary={id:7,version:3,invoice_number:'000-001-01-00000001',client_name:'Cliente',order_number:'ORD-1',invoice_date:'2026-10-27',status:'Enviado',paid_total:'20.00',total:'115.00',balance:'95.00',item_count:1};
+const row:InvoiceSummary={id:7,version:3,invoice_number:'000-001-01-00000001',client_name:'Cliente',order_number:'ORD-1',invoice_date:'2026-10-27',status:'Enviado',paid_total:'20.00',subtotal:'100.00',total:'115.00',balance:'95.00',item_count:1};
 
 test('sent invoice actions respect editing permission, payments and document readiness',async()=>{
  for(const editor of [true,false]){
