@@ -160,17 +160,25 @@ async fn mysql57_private_attachments_versions_receipts_permissions_and_cleanup()
             .await,
         Err(CoreError::Invalid)
     ));
-    for (key, value) in [
-        (
+    core.admin()
+        .set_core_setting(
+            1,
             "company.profile",
             serde_json::json!({"name":"Empresa sintética"}),
-        ),
-        ("smtp.host", serde_json::json!("mail.example.test")),
-        ("smtp.port", serde_json::json!(587)),
-        ("smtp.tls_mode", serde_json::json!("starttls_required")),
-    ] {
-        core.admin().set_core_setting(1, key, value).await.unwrap();
-    }
+        )
+        .await
+        .unwrap();
+    core.admin()
+        .set_smtp_settings(
+            1,
+            bastion_core::SmtpSettingsInput {
+                host: "mail.example.test".into(),
+                port: 587,
+                tls_mode: "starttls_required".into(),
+            },
+        )
+        .await
+        .unwrap();
     // This deliberately unusable credential proves no SMTP delivery is attempted below.
     sqlx::query("INSERT INTO user_smtp_credentials (user_id,smtp_email,password_ciphertext) VALUES (1,'sender@example.test',X'01')").execute(&pool).await.unwrap();
     let mail = QuoteMailService::new(core.clone());

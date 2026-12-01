@@ -1135,8 +1135,21 @@ impl CoreService {
         .bind(&email)
         .fetch_optional(&self.database.pool)
         .await?;
-        let Some((user_id, Some(sender_id), status)) = user else {
+        let Some((user_id, creator_id, status)) = user else {
             return Ok(());
+        };
+        // The bootstrap administrator has no creator. Only that active
+        // administrator's own configured SMTP may send its recovery message;
+        // never select another administrator or a shared fallback account.
+        let sender_id = if let Some(creator_id) = creator_id {
+            creator_id
+        } else {
+            let own_sender: Option<u64> = sqlx::query_scalar("SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id JOIN user_smtp_credentials c ON c.user_id=u.id WHERE u.id=? AND u.created_by IS NULL AND u.status='active' AND r.system_key='system_administrator'")
+                .bind(user_id).fetch_optional(&self.database.pool).await?;
+            let Some(sender_id) = own_sender else {
+                return Ok(());
+            };
+            sender_id
         };
         if status == "active" {
             let address: String = sqlx::query_scalar("SELECT email FROM users WHERE id=?")
@@ -1334,6 +1347,15 @@ impl CoreService {
             tx.commit().await?;
             return Err(CoreError::Unauthorized);
         };
+        // A fresh enrollment must replace, rather than extend, any recovery
+        // generation left by a prior activation or an older application release.
+        sqlx::query(
+            "UPDATE totp_recovery_codes SET consumed_at=? WHERE user_id=? AND consumed_at IS NULL",
+        )
+        .bind(now)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
         let recovery_codes = (0..10).map(|_| recovery_code()).collect::<Vec<_>>();
         for recovery_code in &recovery_codes {
             sqlx::query("INSERT INTO totp_recovery_codes (user_id,code_hash) VALUES (?,?)")
@@ -2881,6 +2903,154 @@ mod tests {
             core.authenticate(&second_rotated.session_token)
                 .await
                 .is_err()
+        );
+        // Deactivation revokes every recovery generation and outstanding account
+        // token, not just browser cookies. Reactivation must start a fresh setup.
+        let remaining: i64 = sqlx::query_scalar("SELECT (SELECT COUNT(*) FROM totp_recovery_codes WHERE user_id=? AND consumed_at IS NULL)+(SELECT COUNT(*) FROM account_tokens WHERE user_id=? AND consumed_at IS NULL)+(SELECT COUNT(*) FROM totp_enrollment_tokens WHERE user_id=? AND consumed_at IS NULL)")
+            .bind(dispatch.user.id).bind(dispatch.user.id).bind(dispatch.user.id).fetch_one(&pool).await.unwrap();
+        assert_eq!(remaining, 0);
+        admin
+            .update_user(administrator, dispatch.user.id, None, None, Some(true))
+            .await
+            .unwrap();
+        assert!(matches!(
+            core.begin_invitation_activation(&unused, password).await,
+            Err(CoreError::Unauthorized)
+        ));
+        core.dispatch_invitation(administrator, dispatch.user.id)
+            .await
+            .unwrap();
+        let (reactivation_id, reactivation_token) =
+            queued_token(&core, &pool, dispatch.user.id).await;
+        mark_mailed(
+            &pool,
+            reactivation_id,
+            Utc::now().naive_utc() + chrono::Duration::hours(24),
+        )
+        .await;
+        let reactivation = core
+            .begin_invitation_activation(&reactivation_token, password)
+            .await
+            .unwrap();
+        // Model an older release that left a code live while the account was pending.
+        sqlx::query(
+            "UPDATE totp_recovery_codes SET consumed_at=NULL WHERE user_id=? AND code_hash=?",
+        )
+        .bind(dispatch.user.id)
+        .bind(token_hash(&result.recovery_codes[1]).to_vec())
+        .execute(&pool)
+        .await
+        .unwrap();
+        let refreshed = core
+            .complete_invitation_activation(
+                &reactivation.setup_token,
+                &totp_for_counter(
+                    &reactivation.totp_secret,
+                    Utc::now().timestamp().max(0) as u64 / 30,
+                ),
+            )
+            .await
+            .unwrap();
+        let active_codes: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM totp_recovery_codes WHERE user_id=? AND consumed_at IS NULL",
+        )
+        .bind(dispatch.user.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(active_codes, 10);
+        let challenge = match core
+            .start_login(
+                "invited@example.test",
+                password,
+                ip,
+                "Reactivation regression",
+                false,
+                Some(&rotated.device_token),
+            )
+            .await
+            .unwrap()
+        {
+            LoginStart::TotpRequired { challenge_token } => challenge_token,
+            _ => panic!("A reactivated account must not trust the former device"),
+        };
+        assert!(matches!(
+            core.verify_login_recovery_code(&challenge, &result.recovery_codes[1], None)
+                .await,
+            Err(CoreError::Unauthorized)
+        ));
+        let refreshed_session = core
+            .verify_login_recovery_code(&challenge, &refreshed.recovery_codes[0], None)
+            .await
+            .unwrap();
+        assert_eq!(
+            core.authenticate(&refreshed_session.session_token)
+                .await
+                .unwrap()
+                .id,
+            dispatch.user.id
+        );
+    }
+
+    #[tokio::test]
+    async fn mysql57_bootstrap_recovery_uses_only_its_own_configured_smtp() {
+        let Ok(url) = std::env::var("BASTION_CORE_TEST_URL") else {
+            return;
+        };
+        let pool = sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(3)
+            .connect(&url)
+            .await
+            .unwrap();
+        let database = Database { pool: pool.clone() };
+        database.migrate().await.unwrap();
+        let role: u64 =
+            sqlx::query_scalar("SELECT id FROM roles WHERE system_key='system_administrator'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let person =
+            sqlx::query("INSERT INTO persons (full_name) VALUES ('Bootstrap recovery fixture')")
+                .execute(&pool)
+                .await
+                .unwrap()
+                .last_insert_id();
+        let user = sqlx::query("INSERT INTO users (person_id,role_id,email,status,created_by) VALUES (?,?,'bootstrap-recovery@example.test','active',NULL)").bind(person).bind(role).execute(&pool).await.unwrap().last_insert_id();
+        let core = CoreService::new(database, "test-bootstrap-secret".repeat(2), [8; 32]).unwrap();
+        core.request_password_reset("bootstrap-recovery@example.test", "192.0.2.74")
+            .await
+            .unwrap();
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mail_outbox WHERE recipient_email='bootstrap-recovery@example.test'").fetch_one(&pool).await.unwrap();
+        assert_eq!(
+            count, 0,
+            "No fallback to another administrator without own SMTP"
+        );
+        sqlx::query("INSERT INTO user_smtp_credentials (user_id,smtp_email,password_ciphertext) VALUES (?,'own-smtp@example.test',?)").bind(user).bind(core.encrypt("synthetic password").unwrap()).execute(&pool).await.unwrap();
+        core.request_password_reset("bootstrap-recovery@example.test", "192.0.2.74")
+            .await
+            .unwrap();
+        let (sender,kind,recipient):(u64,String,String) = sqlx::query_as("SELECT sender_user_id,kind,recipient_email FROM mail_outbox WHERE recipient_email='bootstrap-recovery@example.test'").fetch_one(&pool).await.unwrap();
+        assert_eq!(sender, user);
+        assert_eq!(kind, "password_reset");
+        assert_eq!(recipient, "bootstrap-recovery@example.test");
+        let role = core
+            .admin()
+            .create_role(user, "Bootstrap recovery nonadministrator", None)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE users SET role_id=? WHERE id=?")
+            .bind(role.id)
+            .bind(user)
+            .execute(&pool)
+            .await
+            .unwrap();
+        core.request_password_reset("bootstrap-recovery@example.test", "192.0.2.74")
+            .await
+            .unwrap();
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mail_outbox WHERE recipient_email='bootstrap-recovery@example.test'").fetch_one(&pool).await.unwrap();
+        assert_eq!(
+            count, 1,
+            "A creatorless nonadministrator cannot select itself as a sender"
         );
     }
 

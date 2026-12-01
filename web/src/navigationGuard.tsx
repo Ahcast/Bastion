@@ -49,6 +49,8 @@ export function useNavigationGuard() {
   return guard;
 }
 
+export const useOptionalNavigationGuard = () => useContext(GuardContext);
+
 export function useUnsavedChanges(dirty: boolean, saving = false, save?: Save, priority = 0) {
   const register = useContext(GuardContext)?.register;
   const saveRef = useRef(save);

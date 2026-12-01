@@ -333,3 +333,36 @@ test('marking a tender as sent requires confirmation and switches the workspace 
     container.remove();
   }
 });
+
+test('historical excess custom columns stay visible until explicitly reduced, then save within server limits', async () => {
+  let current: Expedient = { ...record, price_columns: [
+    ...['descripcion', 'fecha_entrega', 'cantidad', 'unidad', 'precio_unitario'].map(key => ({ key, label: key, visible: true })),
+    ...Array.from({ length: 19 }, (_, index) => ({ key: `custom_old_${index}`, label: `Anterior ${index}`, visible: false })),
+  ] };
+  const writes: { columns: { key: string }[] }[] = [];
+  const api = new ApiClient('https://example.test', async (url, init = {}) => {
+    if (init.method === 'PUT') {
+      assert.ok(String(url).endsWith('/columnas-precios'));
+      const data = JSON.parse(String(init.body)); writes.push(data); current = { ...current, version: 2, price_columns: data.columns }; return Response.json(current);
+    }
+    return Response.json({ numero: 1, items: [{ ...item, extras: { custom_old_0: 'Conservado' } }], total: '297.50', version: 1 });
+  });
+  const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  const dialogWindow = window as unknown as { confirm: (message?: string) => boolean };
+  const confirm = dialogWindow.confirm; dialogWindow.confirm = () => true;
+  const click = async (label: string) => act(async () => [...container.querySelectorAll('button')].find(b => b.textContent === label)!.click());
+  try {
+    await act(async () => root.render(<NavigationGuardProvider><CoreContext.Provider value={{ api, access, notify: () => {} }}><TenderLots record={current} latest={() => current} editable saved={value => { current = value; }} /></CoreContext.Provider></NavigationGuardProvider>));
+    assert.ok(container.textContent!.includes('conserva 19 columnas propias'));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Bajar columna descripcion"]')!.click());
+    await click('Guardar columnas del expediente');
+    assert.equal(writes.length, 0); assert.ok(container.textContent!.includes('más de 12 columnas propias'));
+    dialogWindow.confirm = () => false; await click('Eliminar columna Anterior 0');
+    assert.ok([...container.querySelectorAll('button')].some(b => b.textContent === 'Eliminar columna Anterior 0'));
+    dialogWindow.confirm = () => true;
+    for (let index = 0; index < 7; index++) await click(`Eliminar columna Anterior ${index}`);
+    await click('Guardar columnas del expediente');
+    assert.equal(writes.length, 1); assert.equal(writes[0]!.columns.length, 23);
+    assert.equal(writes[0]!.columns.filter(c => c.key.startsWith('custom_')).length, 12);
+  } finally { dialogWindow.confirm = confirm; await act(async () => root.unmount()); container.remove(); }
+});

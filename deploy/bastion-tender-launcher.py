@@ -29,6 +29,7 @@ PACKAGES = '/opt/bastion-pdf/typst-packages'
 CAPACITY = 5 * 1024**3
 MAX_INPUT = 1_200_000_000
 MAX_OUTPUT = 1_000_000_000
+LOCK = '/run/lock/bastion-tender-worker.lock'
 
 
 def run(args, *, timeout=60):
@@ -80,6 +81,48 @@ def write_marker():
         os.close(fd)
 
 
+def caller_connected():
+    # A queued request may outlive an API restart. Check under the same worker
+    # lock used by status(), before creating any isolated worker.
+    with socket.socket(fileno=os.dup(0)) as peer:
+        try:
+            peer.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
+        except BlockingIOError:
+            return True
+        return False  # EOF or extra protocol bytes
+
+
+def status(job_id, peer_uid):
+    if os.geteuid() != 0 or peer_uid != pwd.getpwnam('bastion').pw_uid:
+        raise PermissionError('invalid caller')
+    if not re.fullmatch(r'[0-9a-f]{48}', job_id):
+        raise ValueError('invalid identifier')
+    lock = os.open(LOCK, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        info = os.fstat(lock)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_nlink != 1 or info.st_mode & 0o022:
+            raise ValueError('unsafe lock')
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 'busy'
+        # A worker can survive a crashed broker. Unknown state fails closed.
+        state = subprocess.run(['/usr/bin/systemctl', 'show',
+                                'bastion-tender-' + job_id + '.service',
+                                '--property=ActiveState', '--property=LoadState'],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, timeout=3, text=True,
+                               env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C'})
+        fields = dict(line.split('=', 1) for line in state.stdout.splitlines() if '=' in line)
+        if (state.returncode in (0, 4)
+                and fields.get('ActiveState') in ('inactive', 'failed')
+                and fields.get('LoadState') in ('loaded', 'not-found')):
+            return 'idle'
+        return 'busy'
+    finally:
+        os.close(lock)
+
+
 def launch(job_id, peer_uid):
     account = pwd.getpwnam('bastion')
     uid, gid = account.pw_uid, account.pw_gid
@@ -104,12 +147,14 @@ def launch(job_id, peer_uid):
     space = os.statvfs(PRIVATE)
     if space.f_bavail * space.f_frsize < CAPACITY + 2_000_000_000:
         raise ValueError('insufficient disk space')
-    lock = os.open('/run/lock/bastion-tender-worker.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    lock = os.open(LOCK, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         info = os.fstat(lock)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_nlink != 1 or info.st_mode & 0o022:
             raise ValueError('unsafe lock')
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if not caller_connected():
+            raise ConnectionError('caller disconnected')
         job = PRIVATE / job_id
         job.mkdir(mode=0o700)
         moved = job / 'input'
@@ -199,23 +244,29 @@ def socket_request():
         _, uid, _ = struct.unpack('3i', credentials)
         peer.settimeout(10)
         data = bytearray()
-        while not data.endswith(b'\n') and len(data) <= 48:
-            chunk = peer.recv(49 - len(data))
+        while not data.endswith(b'\n') and len(data) <= 55:
+            chunk = peer.recv(56 - len(data))
             if not chunk:
                 raise ValueError('incomplete request')
             data.extend(chunk)
-        if len(data) != 49 or not data.endswith(b'\n'):
+        if len(data) not in (49, 56) or not data.endswith(b'\n'):
             raise ValueError('invalid request')
-        return data[:-1].decode('ascii'), uid
+        request = data[:-1].decode('ascii')
+        if not re.fullmatch(r'(status:)?[0-9a-f]{48}', request):
+            raise ValueError('invalid request')
+        return request, uid
 
 
 if __name__ == '__main__':
     try:
         if len(sys.argv) != 1:
             raise ValueError('invalid arguments')
-        job_id, peer_uid = socket_request()
-        launch(job_id, peer_uid)
-        print('ok', flush=True)
+        request, peer_uid = socket_request()
+        if request.startswith('status:'):
+            print(status(request[7:], peer_uid), flush=True)
+        else:
+            launch(request, peer_uid)
+            print('ok', flush=True)
     except Exception:
         print('error', flush=True)
         print('No se pudo generar el PDF.', file=sys.stderr)

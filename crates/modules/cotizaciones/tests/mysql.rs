@@ -511,13 +511,17 @@ async fn mysql57_drafts_permissions_idempotency_versions_and_disable() {
         );
     }
     sqlx::query("INSERT INTO user_smtp_credentials(user_id,smtp_email,password_ciphertext) VALUES (1,'synthetic@example.test',X'00')").execute(&pool).await.unwrap();
-    for (key, value) in [
-        ("smtp.host", serde_json::json!("mail.example.test")),
-        ("smtp.port", serde_json::json!(465)),
-        ("smtp.tls_mode", serde_json::json!("implicit_tls")),
-    ] {
-        core.admin().set_core_setting(1, key, value).await.unwrap();
-    }
+    core.admin()
+        .set_smtp_settings(
+            1,
+            bastion_core::SmtpSettingsInput {
+                host: "mail.example.test".into(),
+                port: 465,
+                tls_mode: "implicit_tls".into(),
+            },
+        )
+        .await
+        .unwrap();
     sqlx::query("UPDATE cotizaciones_email_jobs SET delivery_status='failed',last_error_code='delivery_unconfirmed',payload_ciphertext=X'01' WHERE id=?").bind(job).execute(&pool).await.unwrap();
     assert!(matches!(
         mail.change_job(1, one.id, job, true).await,

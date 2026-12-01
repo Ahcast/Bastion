@@ -1,5 +1,6 @@
 import { NavigationLink } from '../components/NavigationLink.js';
-import { useRouteState, enumRoute } from '../routing.js';
+import { useRouteState, enumRoute, pageRoute } from '../routing.js';
+import CorePagination from '../components/CorePagination.js';
 import BackupSettings from './BackupSettings.js';
 import CollaborationSettings from './CollaborationSettings.js';
 import SarSettings from './SarSettings.js';
@@ -33,7 +34,8 @@ export default function Settings({ section, select, mcpEnabled = false }: { sect
 function CoreSettings() {
   const { navigate } = useNavigationGuard();
   const [tab, setTab] = useRouteState('vista', 'modules', enumRoute(['modules', 'company', 'smtp', 'audit', 'mail']));
-  return <><Heading title="Ajustes del Core" description="Empresa y SAR, módulos, correo global, bitácora y reintentos." /><div className="row section-tabs" aria-label="Ajustes del Core">{[['modules', 'Módulos'], ['company', 'Empresa y SAR'], ['smtp', 'SMTP global'], ['audit', 'Bitácora'], ['mail', 'Envíos']].map(([id, title]) => <button key={id} aria-pressed={tab === id} onClick={() => { if (id !== tab) void navigate(() => setTab(id!)); }}>{title}</button>)}</div><section key={tab} className="card">{tab === 'modules' ? <Modules /> : tab === 'company' ? <><Company /><SarSettings /></> : tab === 'smtp' ? <Smtp /> : tab === 'audit' ? <AuditLog /> : <MailOutbox />}</section></>;
+  const [, setPage] = useRouteState('pagina', 1, pageRoute);
+  return <><Heading title="Ajustes del Core" description="Empresa y SAR, módulos, correo global, bitácora y reintentos." /><div className="row section-tabs" aria-label="Ajustes del Core">{[['modules', 'Módulos'], ['company', 'Empresa y SAR'], ['smtp', 'SMTP global'], ['audit', 'Bitácora'], ['mail', 'Envíos']].map(([id, title]) => <button key={id} aria-pressed={tab === id} onClick={() => { if (id !== tab) void navigate(() => { setTab(id!); setPage(1); }); }}>{title}</button>)}</div><section key={tab} className="card">{tab === 'modules' ? <Modules /> : tab === 'company' ? <><Company /><SarSettings /></> : tab === 'smtp' ? <Smtp /> : tab === 'audit' ? <AuditLog /> : <MailOutbox />}</section></>;
 }
 function Modules() {
   const { api, notify, refreshAccess } = useCore(), result = useLoad(signal => api.request<Module[]>('/api/v1/settings/modules', { signal }));
@@ -47,18 +49,20 @@ function Company() {
 function Smtp() {
   const { api, notify } = useCore(), result = useLoad(signal => api.request<Setting[]>('/api/v1/settings/core', { signal }));
   const values = Object.fromEntries(result.data?.map(setting => [setting.setting_key, setting.value_json]) ?? []);
-  return <><h2>SMTP global</h2><p>Host/puerto/TLS del servidor; las credenciales se configuran por usuario.</p><Notice>{result.error}</Notice>{result.data ? <Form fields={[{ name: 'host', label: 'Host', maxLength: 253, required: true }, { name: 'port', label: 'Puerto', options: [{ value: 465, label: '465 · TLS' }, { value: 587, label: '587 · STARTTLS' }] }, { name: 'tls', label: 'TLS', options: [{ value: 'implicit_tls', label: 'TLS implícito' }, { value: 'starttls_required', label: 'STARTTLS requerido' }] }]} initial={{ host: String(values['smtp.host'] ?? ''), port: Number(values['smtp.port'] ?? 465), tls: String(values['smtp.tls_mode'] ?? 'implicit_tls') }} submit="Guardar SMTP" onSubmit={async fields => { for (const [key, value] of [['smtp.host', fields.host], ['smtp.port', Number(fields.port)], ['smtp.tls_mode', fields.tls]] as const) await api.request(`/api/v1/settings/core/${key}`, { method: 'PUT', body: { value } }); notify('Ajustes SMTP guardados.'); }} /> : !result.error && <Loading />}</>;
+  return <><h2>SMTP global</h2><p>Host/puerto/TLS del servidor; las credenciales se configuran por usuario.</p><Notice>{result.error}</Notice>{result.data ? <Form fields={[{ name: 'host', label: 'Host', maxLength: 253, required: true }, { name: 'port', label: 'Puerto', options: [{ value: 465, label: '465 · TLS' }, { value: 587, label: '587 · STARTTLS' }] }]} initial={{ host: String(values['smtp.host'] ?? ''), port: Number(values['smtp.port'] ?? 465), tls: String(values['smtp.tls_mode'] ?? 'implicit_tls') }} submit="Guardar SMTP" onSubmit={async fields => { const port = Number(fields.port); await api.request('/api/v1/settings/smtp', { method: 'PUT', body: { host: fields.host, port, tls_mode: port === 465 ? 'implicit_tls' : 'starttls_required' } }); notify('Ajustes SMTP guardados.'); }} /> : !result.error && <Loading />}</>;
 }
 function AuditLog() {
-  const { api } = useCore(), result = useLoad(signal => api.request<PageResult<Audit>>('/api/v1/settings/audit?page=1&page_size=50', { signal }));
-  return <><h2>Bitácora</h2><Notice>{result.error}</Notice>{result.data ? <Table columns={['Fecha', 'Actor', 'Módulo', 'Acción', 'Registro', 'Resultado']} rows={result.data.items.map(event => [event.created_at, event.actor_name ?? 'Sistema', event.module_id, event.action, `${event.target_type} ${event.target_id ?? ''}`, event.result])} /> : !result.error && <Loading />}</>;
+  const [page, setPage] = useRouteState('pagina', 1, pageRoute);
+  const { api } = useCore(), result = useLoad(signal => api.request<PageResult<Audit>>(`/api/v1/settings/audit?page=${page}&page_size=50`, { signal }), [page]);
+  return <><h2>Bitácora</h2><Notice>{result.error}</Notice>{result.data ? <><Table columns={['Fecha', 'Actor', 'Módulo', 'Acción', 'Registro', 'Resultado']} rows={result.data.items.map(event => [event.created_at, event.actor_name ?? 'Sistema', event.module_id, event.action, `${event.target_type} ${event.target_id ?? ''}`, event.result])} /><CorePagination data={result.data} page={page} change={setPage} /></> : !result.error && <Loading />}</>;
 }
 function MailOutbox() {
-  const { api, notify } = useCore(), result = useLoad(signal => api.request<PageResult<Mail>>('/api/v1/settings/mail-outbox?page=1&page_size=50', { signal }));
-  return <><h2>Envíos</h2><Notice>{result.error}</Notice>{result.data ? <Table columns={['Fecha', 'Tipo', 'Destino', 'Estado', 'Intentos', 'Error', 'Acción']} rows={result.data.items.map(mail => [mail.created_at, mail.kind, mail.recipient_email, mail.delivery_status, mail.attempts, mail.last_error_code, mail.delivery_status === 'failed' ? <button onClick={async () => { try { await api.request(`/api/v1/settings/mail-outbox/${mail.id}/retry`, { method: 'POST' }); result.reload(); } catch (error) { notify(message(error)); } }}>Reintentar</button> : '—'])} /> : !result.error && <Loading />}</>;
+  const [page, setPage] = useRouteState('pagina', 1, pageRoute);
+  const { api, notify } = useCore(), result = useLoad(signal => api.request<PageResult<Mail>>(`/api/v1/settings/mail-outbox?page=${page}&page_size=50`, { signal }), [page]);
+  return <><h2>Envíos</h2><Notice>{result.error}</Notice>{result.data ? <><Table columns={['Fecha', 'Tipo', 'Destino', 'Estado', 'Intentos', 'Error', 'Acción']} rows={result.data.items.map(mail => [mail.created_at, mail.kind, mail.recipient_email, mail.delivery_status, mail.attempts, mail.last_error_code, mail.delivery_status === 'failed' ? <button onClick={async () => { try { await api.request(`/api/v1/settings/mail-outbox/${mail.id}/retry`, { method: 'POST' }); result.reload(); } catch (error) { notify(message(error)); } }}>Reintentar</button> : '—'])} /><CorePagination data={result.data} page={page} change={setPage} /></> : !result.error && <Loading />}</>;
 }
 
-function QuoteSettings() { return <section className="card"><h2>Cotizaciones</h2><p>Primera etapa: cotizaciones con cálculo, numeración y estados cotejados con CastilloIT. La validación contable, PDF, adjuntos, envío y conversiones siguen pendientes.</p><p>Los ajustes propios del módulo aún requieren definición. Empresa y servidor SMTP se administran en el Core; cada usuario configura sus credenciales de correo en Mi cuenta.</p></section>; }
+function QuoteSettings() { return <section className="card"><h2>Cotizaciones</h2><p>Cotizaciones con cálculo, numeración, estados, PDF, adjuntos, programación de correo y conversiones a órdenes de compra o facturas. Las acciones disponibles respetan los permisos y el estado del documento.</p><p>Los ajustes propios del módulo aún requieren definición. Empresa y servidor SMTP se administran en el Core; cada usuario configura sus credenciales de correo en Mi cuenta.</p></section>; }
 
 function ClientSettings() { return <section className="card"><h2>Clientes</h2><p>Catálogo de clientes y contactos con búsqueda, alta y edición.</p><p>Esta versión no tiene ajustes editables. Los ajustes propios del módulo siguen pendientes de definición.</p></section>; }
 

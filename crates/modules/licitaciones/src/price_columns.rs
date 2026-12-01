@@ -51,6 +51,16 @@ pub(crate) fn valid_custom_key(key: &str) -> bool {
 }
 
 pub(crate) fn validate(columns: &[PriceColumn]) -> Result<(), CoreError> {
+    validate_stored(columns)?;
+    if columns.iter().filter(|c| valid_custom_key(&c.key)).count() > 12 {
+        return Err(CoreError::Invalid);
+    }
+    Ok(())
+}
+
+// Previously accepted API configurations remain readable/renderable. Enforce
+// the documented custom limit on new saves without deleting historical values.
+pub(crate) fn validate_stored(columns: &[PriceColumn]) -> Result<(), CoreError> {
     if columns.len() > 24
         || !columns.iter().any(|c| c.visible)
         || columns.iter().filter(|c| c.visible).count() > 16
@@ -129,7 +139,7 @@ pub(crate) fn customize_template(
     number: u32,
     style: &str,
 ) -> Result<String, CoreError> {
-    validate(columns)?;
+    validate_stored(columns)?;
     if template.matches("table(").count() != 1 {
         return Err(CoreError::Invalid);
     }
@@ -181,6 +191,23 @@ const TABLE_SOURCE: &str = r#"#import "itemsLOT_NUMBER_LOT_STYLE.typ": items
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn custom_limit_is_enforced_even_when_columns_are_hidden() {
+        let mut columns = basic_columns();
+        columns.extend((0..12).map(|index| PriceColumn {
+            key: format!("custom_{index}"),
+            label: format!("Columna {index}"),
+            visible: false,
+        }));
+        assert!(validate(&columns).is_ok());
+        columns.push(PriceColumn {
+            key: "custom_exceso".into(),
+            label: "Exceso".into(),
+            visible: false,
+        });
+        assert!(validate(&columns).is_err());
+        assert!(validate_stored(&columns).is_ok());
+    }
     #[test]
     fn requires_basics_and_unique_safe_keys_but_allows_custom_labels() {
         let mut columns = basic_columns();

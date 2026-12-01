@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { useUnsavedChanges } from './navigationGuard.js';
+import { useOptionalNavigationGuard, useUnsavedChanges } from './navigationGuard.js';
 import type { ApiClient } from './api.js';
 import { message } from './api.js';
 import type { Access } from './types.js';
@@ -17,8 +17,14 @@ export function Table({ columns, rows }: { columns: string[]; rows: ReactNode[][
   return <div className="table-wrap" tabIndex={0} role="region" aria-label="Tabla de registros"><table className="core-table"><thead><tr>{columns.map(c => <th key={c} scope="col">{c}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, i) => <td key={i} data-label={columns[i]}>{cell ?? '—'}</td>)}</tr>)}</tbody></table></div>;
 }
 export interface Field { name: string; label: string; type?: string; required?: boolean; minLength?: number; maxLength?: number; inputMode?: 'numeric'; autocomplete?: string; options?: { value: string | number; label: string }[]; multiline?: boolean; help?: string }
+type FormState = { dirty: boolean; busy: boolean };
+const DialogForms = createContext<((state: () => FormState) => () => void) | null>(null);
+const modalLocks = new WeakMap<HTMLElement, { count: number; previous: boolean }>();
 export function Form({ fields, initial = {}, submit = 'Guardar', onSubmit, danger = false, children }: { fields: Field[]; initial?: Record<string, string | number | null>; submit?: string; danger?: boolean; onSubmit: (values: Record<string, string>) => Promise<void>; children?: ReactNode }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [dirty, setDirty] = useState(false);
+  const register = useContext(DialogForms), state = useRef({ dirty: false, busy: false });
+  state.current = { dirty: dirty && submit !== 'Buscar', busy };
+  useEffect(() => register?.(() => state.current), [register]);
   useUnsavedChanges(dirty && submit !== 'Buscar', busy);
   return <form className="stack" onChange={() => setDirty(true)} onSubmit={async event => {
     event.preventDefault(); if (busy) return;
@@ -46,9 +52,26 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
 }
 export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { const app = document.getElementById('app'); if (!app) return; const previous = app.inert; app.inert = true; return () => { app.inert = previous; }; }, []);
-  useFocusTrap(ref, true, close);
-  return createPortal(<div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}><div className="modal" ref={ref} role="dialog" aria-modal="true" aria-labelledby="dialog-title"><div className="modal-head"><h2 id="dialog-title">{title}</h2><button onClick={close} aria-label="Cerrar diálogo" type="button">×</button></div>{children}</div></div>, document.body);
+  const titleId = useId();
+  const guard = useOptionalNavigationGuard(), forms = useRef(new Set<() => FormState>());
+  const register = useCallback((state: () => FormState) => { forms.current.add(state); return () => { forms.current.delete(state); }; }, []);
+  const requestClose = () => {
+    const states = [...forms.current].map(state => state());
+    if (states.some(state => state.busy)) return;
+    if (states.some(state => state.dirty)) {
+      if (guard) { void guard.navigate(close); return; }
+      if (!window.confirm('Hay cambios sin guardar. ¿Descartarlos y cerrar?')) return;
+    }
+    close();
+  };
+  useEffect(() => {
+    const app = document.getElementById('app'); if (!app) return;
+    const lock = modalLocks.get(app) ?? { count: 0, previous: app.inert };
+    lock.count++; modalLocks.set(app, lock); app.inert = true;
+    return () => { if (--lock.count === 0) { app.inert = lock.previous; modalLocks.delete(app); } };
+  }, []);
+  useFocusTrap(ref, true, requestClose);
+  return createPortal(<DialogForms.Provider value={register}><div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) requestClose(); }}><div className="modal" ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId}><div className="modal-head"><h2 id={titleId}>{title}</h2><button onClick={requestClose} aria-label="Cerrar diálogo" type="button">×</button></div>{children}</div></div></DialogForms.Provider>, document.body);
 }
 export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, dependencies: unknown[] = [], keepDataOnReload = false) {
   const [data, setData] = useState<T | null>(null), [error, setError] = useState(''), [version, setVersion] = useState(0);

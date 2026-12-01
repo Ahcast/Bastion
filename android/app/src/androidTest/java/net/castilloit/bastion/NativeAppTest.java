@@ -45,6 +45,22 @@ public class NativeAppTest {
         JSONObject order=new JSONObject("{\"n_orders\":\"OC-2\",\"n_bill\":\"\",\"order_date\":\"2026-11-17\",\"received_date\":null,\"client_name\":\"Cliente\",\"client_rtn\":\"\",\"id_destination\":null,\"comments\":\"\",\"products\":[{\"description\":\"Equipo\",\"line_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"cantidad\":1,\"sale_price\":\"10.00\",\"purchase_price\":\"15.00\",\"tracking\":\"\",\"isv\":true,\"status\":\"Pendiente\",\"coments\":\"\"}],\"expenses\":[]}");JSONObject ord=roundtrip(c,"/api/v1/ordenes-compra",order);assertEquals("10.00",ord.getJSONArray("products").getJSONObject(0).getString("sale_price"));assertEquals(48,ord.getJSONArray("products").getJSONObject(0).getString("line_id").length());
         JSONObject entry=new JSONObject("{\"date\":\"2026-11-17\",\"description\":\"Asiento\",\"reference\":\"QA\",\"kind\":\"manual\",\"source\":null,\"lines\":[{\"account\":\"1101\",\"debit\":\"10.01\",\"credit\":\"0\"},{\"account\":\"2101\",\"debit\":\"0\",\"credit\":\"10.01\"}]}");assertEquals("10.01",roundtrip(c,"/api/v1/contabilidad/asientos",entry).getJSONArray("lines").getJSONObject(0).getString("debit"));
     }
+    @Test public void smtpUsesOneAtomicContractAndDerivesTlsFromPort() throws Exception {
+        Contracts c=new Contracts(context);
+        assertNull(c.find("PUT","/api/v1/settings/core/smtp.host"));
+        assertNull(c.find("PUT","/api/v1/settings/core/smtp.port"));
+        assertNull(c.find("PUT","/api/v1/settings/core/smtp.tls_mode"));
+        JSONObject schema=c.find("PUT","/api/v1/settings/smtp").getJSONObject("body");
+        for(int port:new int[]{465,587}){
+            AtomicReference<JSONObject> result=new AtomicReference<>();
+            instrumentation.runOnMainSync(()->{try{
+                NativeForm form=new NativeForm(activity,schema,new JSONObject().put("host","smtp.example.test").put("port",port).put("tls_mode","wrong"));
+                assertFalse(form.fields.containsKey("tls_mode"));result.set(form.value());
+            }catch(Exception e){throw new AssertionError(e);}});
+            assertEquals("smtp.example.test",result.get().getString("host"));assertEquals(port,result.get().getInt("port"));
+            assertEquals(port==465?"implicit_tls":"starttls_required",result.get().getString("tls_mode"));
+        }
+    }
     private JSONObject roundtrip(Contracts c,String path,JSONObject input){AtomicReference<JSONObject> result=new AtomicReference<>();instrumentation.runOnMainSync(()->{try{NativeForm form=new NativeForm(activity,c.find("POST",path).getJSONObject("body"),input);result.set(form.value());}catch(Exception e){throw new AssertionError(path,e);}});return result.get();}
     @Test public void transportRetriesCsrfOncePreservesIdempotencyAndClearsExpiredSession() throws Exception {
         final int[] post={0};List<String> keys=new ArrayList<>();BastionApi client=new BastionApi(context,(method,path,body,headers)->{

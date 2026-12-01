@@ -33,6 +33,7 @@ export default function TenderLots({ record, latest = () => record, onDraftInfo,
     setError('');
     try {
       if (columns.some(column => !column.label.trim())) throw new Error('Completa el nombre de las columnas.');
+      if (columns.filter(column => column.key.startsWith('custom_')).length > 12) throw new Error('La configuración anterior tiene más de 12 columnas propias. Quita las columnas que no necesites antes de guardar una nueva configuración.');
       if (!columns.some(column => column.visible)) throw new Error('Selecciona al menos una columna para la lista de precios.');
       if (columns.filter(column => column.visible).length > 16) throw new Error('Puedes mostrar hasta 16 columnas a la vez.');
       const updated = await api.request<Expedient>(`/api/v1/licitaciones/${record.id}/columnas-precios`, { method: 'PUT', ifMatch: latest().version, body: { columns } });

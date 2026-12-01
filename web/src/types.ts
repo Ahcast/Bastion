@@ -1,9 +1,9 @@
 export interface User { id: number; name: string; email: string; role: string }
 export interface Permission { module_id: string; scope_key: string; capability: string }
 export interface Access { is_system_administrator: boolean; modules: { module_id: string; display_name: string }[]; permissions: Permission[] }
-export interface PageResult<T> { items: T[]; page: number; page_size: number }
+export interface PageResult<T> { items: T[]; page: number; page_size: number; has_more?: boolean }
 export interface Person { id: number; full_name: string; dni: string | null; country_code: string | null; gender: string | null }
-export interface UserRecord { id: number; person_name: string; email: string; role_name: string; status: string }
+export interface UserRecord { id: number; person_id: number; person_name: string; email: string; role_id: number; role_name: string; status: string }
 export interface Role { id: number; name: string; description: string | null; protected: boolean }
 export interface Enrollment { setup_token: string; totp_secret: string; otpauth_uri: string }
 export interface Session { id: number; device: string; ip_address: string; started_at: string; last_activity_at: string; current: boolean }

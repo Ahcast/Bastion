@@ -690,6 +690,73 @@ async fn mysql57_tenders_snapshots_permissions_races_receipts_and_deletion() {
             .any(|form| form.id == to_delete.id)
     );
 
+    // Template removal must roll back all changes if any dependent offer was
+    // submitted, including a bulk removal that also visits editable drafts.
+    let protected = library
+        .publish_form(
+            1,
+            "sent-template-publish-01",
+            PublishFormInput {
+                form_id: None,
+                expected_revision: None,
+                definition: definition("Plantilla de oferta presentada"),
+            },
+        )
+        .await
+        .unwrap();
+    let mut copies = Vec::new();
+    for key in ["sent-template-draft-01", "sent-template-sent-001"] {
+        let draft = tenders.create(1, key).await.unwrap();
+        let copy = tenders
+            .copy_form(
+                1,
+                draft.id,
+                draft.version,
+                key,
+                CopyFormInput {
+                    source_id: protected.id,
+                    revision: protected.revision,
+                },
+            )
+            .await
+            .unwrap();
+        copies.push(copy);
+    }
+    copies[1] = tenders
+        .mark_sent(1, copies[1].id, copies[1].version)
+        .await
+        .unwrap();
+    assert!(matches!(
+        tenders
+            .delete_published_template(1, protected.id, protected.revision)
+            .await,
+        Err(CoreError::Conflict)
+    ));
+    assert!(matches!(
+        tenders.delete_all_legal_templates(1).await,
+        Err(CoreError::Conflict)
+    ));
+    for copy in &copies {
+        let retained = tenders.detail(1, copy.id).await.unwrap();
+        assert_eq!(retained.version, copy.version);
+        assert_eq!(retained.state, copy.state);
+        assert!(
+            retained
+                .forms
+                .iter()
+                .any(|form| form.source.id == protected.id)
+        );
+    }
+    assert!(
+        library
+            .list_forms(1, 1, 100)
+            .await
+            .unwrap()
+            .items
+            .iter()
+            .any(|form| form.id == protected.id)
+    );
+
     let archived = library
         .publish_form(
             1,

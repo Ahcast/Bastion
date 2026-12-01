@@ -158,3 +158,10 @@ Los endpoints de navegador MCP requieren sesión Core, origen exacto y CSRF y de
 La entrada pública GET de autorización solo entrega una solicitud bien formada al frontend fijo, sin consultar SQL ni descargar metadatos. La aprobación administrativa y el consentimiento individual siguen siendo obligatorios. Las solicitudes históricas permanecen en auditoría y dejan de consultarse desde Ajustes. Los errores incluyen `detail` seguro y categorías fijas, sin reflejar la consulta OAuth ni errores SQL. Ver `06-mcp.md`.
 
 Contabilidad publica `/api/v1/contabilidad/*` con sesión/CSRF del Core y ámbito `libros`; If-Match para cambios e Idempotency-Key para nuevos asientos. [Contrato de rutas](modulos/contabilidad.openapi.yaml) y [reglas del dominio](modulos/contabilidad.md).
+
+
+## Configuración SMTP atómica — 2026-11-30
+
+`PUT /api/v1/settings/smtp` recibe `{ "host": "mail.example.com", "port": 465, "tls_mode": "implicit_tls" }` y responde `204`. Requiere Administrador del sistema activo, sesión, origen exacto y CSRF. El cuerpo rechaza campos desconocidos. Solo admite las parejas `465`/`implicit_tls` y `587`/`starttls_required`. Host, puerto, modo TLS y un evento de auditoría se guardan en una sola transacción; una petición inválida no modifica ningún campo. `GET /api/v1/settings/core` conserva las tres claves existentes para lectura.
+
+Los clientes anteriores que usan `PUT /api/v1/settings/core/{key}` para `smtp.host`, `smtp.port` o `smtp.tls_mode` solo pueden guardar cuando el bloque resultante queda completo y coherente. La configuración inicial y el cambio simultáneo de puerto/TLS usan el endpoint de bloque. Se conserva la separación entre el servidor global y las credenciales SMTP privadas de cada usuario. No cambia el esquema MySQL.

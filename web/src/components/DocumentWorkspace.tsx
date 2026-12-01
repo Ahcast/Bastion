@@ -11,5 +11,5 @@ export function DocumentSection({ title, metadata, action, children, list = fals
 }
 
 export function DocumentPagination({ page, hasMore, change, busy = false }: { page: number; hasMore: boolean; change: (page: number) => void; busy?: boolean }) {
-  return <nav className="document-pagination" aria-label="Paginación de registros"><button disabled={busy || page === 1} onClick={() => change(page - 1)}>Anterior</button><span>Página {page}</span><button disabled={busy || !hasMore} onClick={() => change(page + 1)}>Siguiente</button></nav>;
+  return <nav className="document-pagination" aria-label="Paginación de registros"><button type="button" disabled={busy || page === 1} onClick={() => change(page - 1)}>Anterior</button><span>Página {page}</span><button type="button" disabled={busy || !hasMore} onClick={() => change(page + 1)}>Siguiente</button></nav>;
 }

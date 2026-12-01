@@ -1,0 +1,126 @@
+BASTION — REVISIÓN TÉCNICA Y OPERATIVA
+Fecha: 2026-11-30, America/Tegucigalpa
+Referencia auditada: 8c765d1 (main y origin/main coinciden).
+
+DICTAMEN
+Bastion está operativo, pero no debe considerarse libre de pendientes. Hay tres riesgos prioritarios en recuperación de credenciales y conservación de ofertas enviadas, además de defectos funcionales y mantenimiento pendiente. No se observaron indicios suficientes para afirmar intrusión, pérdida actual de datos ni errores monetarios generalizados.
+Esta revisión no modificó código de aplicación, configuración ni datos de producción. No creó usuarios ni documentos comerciales, no envió correos ni restauró bases. Las reproducciones usaron datos simulados locales. Este informe registra hallazgos; no certifica seguridad absoluta ni sustituye un pentest.
+
+ALCANCE Y EVIDENCIA
+- Revisión del Core, autenticación/TOTP, sesiones, autorización, API/MCP/OAuth; recorridos de los módulos comerciales, archivos, PDF y conversiones; React, navegación y configuración; documentación y límites Android.
+- Lectura SSH de Lightsail, unidades systemd, recursos, permisos y contadores/logs filtrados; consultas SELECT agregadas a MySQL; lectura de metadatos y políticas S3 accesibles; HTTP GET/OPTIONS sin sesión.
+- TypeScript y 206/206 pruebas frontend ejecutadas correctamente. Reproducción adicional del descarte de cambios en modal de Personas con componentes reales y API simulada.
+- Core checks 46294627502, correspondiente al código publicado: todos los jobs aprobados. Incluye pruebas Rust/MySQL y PDF aislado. Se consultó su resultado; no se volvió a ejecutar toda esa suite en esta revisión.
+- La auditoría estática no acredita que cada escenario de fallo se haya producido en la base real. Cada hallazgo indica su tipo de evidencia.
+
+HALLAZGOS DE PRIORIDAD ALTA
+
+A01. Restauración reactiva credenciales antiguas de OAuth y enlaces temporales.
+Evidencia: deploy/bastion_backup_engine.py:307 solamente revoca sessions y trusted_devices después de importar SQL. crates/mcp/src/token_exchange.rs:319 valida grants y tokens restaurados por sus fechas/estados, sin exigir una sesión web vigente.
+Escenario: se obtiene un respaldo con refresh token vigente, luego se revoca/rota esa autorización y se restaura la copia antes de su vencimiento. La revocación/consumo posterior se pierde y la credencial antigua vuelve a ser elegible. También deben revisarse enlaces de recuperación/invitación y desafíos transitorios restaurados.
+Impacto: acceso anteriormente revocado podría reaparecer después de recuperar datos.
+Corrección: invalidar grants, tokens OAuth y credenciales transitorias tras importar y antes de iniciar los servicios; exigir nueva autorización. Añadir regresión con revocación posterior al respaldo.
+Estado: confirmado por flujo de código; no se restauró producción para probarlo. El motor instalado coincide con el repositorio tras normalizar CRLF/LF.
+
+A02. Reactivar una cuenta conserva códigos TOTP de recuperación anteriores.
+Evidencia: crates/core/src/admin.rs:846 restablece contraseña y semilla al reactivar; crates/core/src/service.rs:1339 inserta diez códigos nuevos sin consumir los antiguos; service.rs:749 acepta los códigos no consumidos de la cuenta, sin distinguir generación.
+Escenario: activar, conservar un código, desactivar/reactivar y completar un nuevo enrolamiento. Un código antiguo no consumido sigue siendo admisible como segundo factor junto con la contraseña nueva.
+Impacto: el nuevo enrolamiento no invalida íntegramente las credenciales de segundo factor anteriores. No significa acceso sin conocer la contraseña.
+Corrección: invalidación transaccional de códigos de recuperación y tokens de cuenta al desactivar/reactivar, coherente con el cambio de autenticador de Mi cuenta; pruebas de ambos caminos.
+Estado: confirmado por flujo de código; sin ejecución en producción.
+
+A03. Borrar una plantilla puede dejar inaccesible el PDF de una oferta enviada.
+Evidencia: crates/modules/licitaciones/src/service.rs:387-423 borra copias e incrementa versiones sin excluir expedientes enviados. pdf_jobs.rs:119 deniega descargar un PDF cuya versión ya no coincide. pdf_jobs.rs:42 exige expediente editable para generar otro, y service.rs:567 rechaza el estado enviada.
+Escenario: incorporar plantilla, generar PDF, marcar enviada y eliminar la plantilla desde Ajustes. Se modifica la copia histórica, el PDF pierde vigencia y no puede regenerarse por el flujo normal.
+Corrección: preservar instantáneas de enviados; impedir la eliminación destructiva de sus dependencias o retirar solo la plantilla del catálogo. Probar expediente enviado, descarga histórica y borrado de catálogo.
+Matiz: existió autorización histórica para borrar originales y copias; contradice el contrato posterior de conservar la versión enviada. Debe reconciliarse esa regla, no tratarla como una acción administrativa originalmente no autorizada.
+Estado: confirmado por flujo de código; las pruebas existentes de borrado cubren borradores, no este caso.
+
+DEFECTOS FUNCIONALES / PRIORIDAD MEDIA
+
+A04. El primer administrador no recibe recuperación de contraseña.
+crates/core/src/service.rs:424 crea la cuenta bootstrap sin created_by; service.rs:1138 exige un remitente created_by y devuelve éxito silencioso si falta. Incluso configurar SMTP propio no resuelve ese camino. Definir remitente autorizado para bootstrap y probar su recuperación.
+
+A05. Modales descartan cambios sin confirmación.
+Repro local ejecutada: /ajustes/personas/1, editar nombre, cerrar con ×. El formulario estaba dirty (beforeunload lo confirmó), pero se cerró sin confirmación y la ruta volvió al listado.
+web/src/pages/People.tsx:11 llama setEdit(null); ui.tsx:51 cierra por ×/Escape/fondo; routing.tsx:41 omite el bloqueo interno. Patrón similar en invitación, crear rol y cuentas/períodos contables. Un cierre durante escritura también necesita tratamiento.
+Corrección: usar la guarda común al cerrar y evitar cierres durante guardado, preservando el cierre exitoso posterior a guardar.
+
+A06. Configuración SMTP permite estados que el envío rechazará.
+web/src/pages/Settings.tsx:50 guarda host/puerto/TLS mediante tres PUT independientes. crates/core/src/admin.rs:1355 valida campos separados. Es posible guardar 465 + starttls_required o 587 + implicit_tls; service.rs:1584 y business_mail.rs:110 después rechazan la combinación. Un fallo intermedio deja configuración parcial.
+Corrección: validación conjunta y transacción única, con selectores compatibles.
+No se afirma que la configuración actual de producción sea inválida.
+
+A07. Listados administrativos incompletos.
+web/src/pages/Users.tsx:8 muestra solo primeros 50 usuarios; :14 carga solo primeras 100 personas para invitar. People.tsx:10, Settings.tsx:53/57 fijan primera página de personas, bitácora y envíos. Faltan controles para consultar las demás páginas. Puede ocultar cuentas y eventos y dejar inaccesibles acciones sobre envíos antiguos.
+Corrección: paginación y búsqueda/filtros; selector de persona con búsqueda paginada.
+
+A08. Un reinicio durante PDF puede bloquear el expediente hasta seis horas.
+crates/modules/licitaciones/src/pdf_jobs.rs:185 recupera running/uploading solo después de seis horas. :43 devuelve el trabajo activo, web/src/components/TenderPdfOrder.tsx:44 deshabilita generar y service.rs:508 bloquea marcar enviada. No se encontró reconciliación al arrancar. El transporte tiene un timeout de 1850 segundos.
+Corrección: registrar propietario/instancia del trabajo y reconciliarlo tras reinicio confirmando antes que no existe trabajador vivo. No basta reducir arbitrariamente el timeout.
+Hoy no hay trabajos running/uploading de más de una hora. El escenario no se provocó en producción.
+
+A09. Límite de 12 columnas propias no se valida en backend.
+crates/modules/licitaciones/src/price_columns.rs:54 limita 24 totales y 16 visibles, pero acepta cinco básicas y 19 propias. TenderPriceColumns.tsx:29 añade seis estándar faltantes; cualquier edición posterior puede enviar 30 y ser rechazada. No se llega a ello usando normalmente Agregar, pero sí mediante la API autorizada.
+Corrección: alinear validación de servidor y UI y asegurar que toda configuración aceptada pueda editarse nuevamente.
+
+OPERACIÓN Y CONFIGURACIÓN
+
+O01. systemd necesita recargar las definiciones.
+NeedDaemonReload=yes en bastion.service, bastion-scout-control.service, bastion-tender-launcher.socket, bastion-tender-recover.timer y caddy.service. El controlador de respaldos lo advierte al detener/iniciar servicios. Las definiciones en disco no están reconciliadas con las cargadas. Revisar diferencias, recargar y verificar servicios en una intervención controlada. No se ejecutó daemon-reload ni reinicio durante la auditoría.
+
+O02. Mantenimiento del sistema operativo pendiente.
+El host indica reboot-required; ejecuta kernel 7.0.0-1012-aws y el marcador incluye versiones instaladas hasta 1018 y libc6. El índice APT local enumera 41 paquetes actualizables. Ese conteo procede del índice existente, no de un apt update nuevo. Programar mantenimiento y comprobar arranque/servicios. No atribuir vulnerabilidades concretas sin revisar avisos y paquetes.
+
+O03. MySQL requiere plan de soporte/actualización con Bluehost.
+Versión consultada: 5.7.44-48. Oracle identifica 5.7.44 como última edición de la serie y su soporte activo terminó en octubre de 2023. El sufijo del proveedor puede corresponder a mantenimiento propio: no se verificó el contrato de parches de Bluehost. Solicitar esa evidencia y planificar actualización compatible; no actualizar directamente producción sin ensayo.
+Fuentes oficiales: https://dev.mysql.com/doc/relnotes/mysql/5.7/en/news-5-7-44.html y https://www.mysql.com/support/eol-notice.html
+
+O04. Latencia de base de datos observada, sin saturación general del host.
+En las últimas 24 horas: dos consultas del catálogo de entidades de Procesos tardaron aproximadamente 1.03 s; un BEGIN tardó 2.22 s y adquirir conexión 2.23 s. Consulta en crates/modules/procesos/src/service.rs:258 usa DISTINCT y transformaciones/REGEXP. Medir plan, cardinalidad, cache y viajes AWS-Bluehost antes de optimizar. No hay evidencia para atribuir toda la lentitud a esa única consulta.
+Host observado: carga 0.08/0.02/0.01; RAM 612 MiB usada de 1906, 1293 disponibles; disco raíz 7.2 GiB usado de 58 (13%). Es una muestra puntual, no una prueba de capacidad sostenida.
+
+O05. Scout registra fallos parciales de fuentes externas.
+Se encontraron ConnectionReset y respuestas HTTP 500 externas en bastion-licitaciones durante las últimas 24 h, aunque los trabajos terminan como exitosos en systemd. Revisar cobertura por fuente y visibilidad de ejecuciones parciales; éxito del proceso no acredita que todas las fuentes respondieran. No se reejecutó Scout.
+
+O06. Comprobaciones de perímetro y redundancia aún incompletas.
+UFW está inactivo; los listeners públicos observados son SSH/HTTP/HTTPS y el API escucha en loopback. Eso no demuestra ausencia de firewall AWS: no se consultaron las reglas de Lightsail.
+S3 tiene versionado y lifecycle de ZIP a 30 días habilitados. La identidad disponible recibió AccessDenied al inspeccionar bloqueo público, cifrado global y replicación. No se afirma que estén mal configurados; falta evidencia con identidad autorizada. La protección independiente frente a pérdida de bucket/cuenta sigue bajo la política externa del propietario.
+No se observó HSTS en las respuestas comprobadas de frontend/API; revisar también la política del dominio padre antes de concluir el alcance de esa carencia.
+Hay unidades fallidas históricas de scripts/manuales que conviene revisar y retirar del estado operativo después de preservar sus diagnósticos; no indican por sí mismas caída actual de Bastion.
+
+RESPALDOS Y COLAS ACTUALES
+- Respaldo diario programado a las 17:00 America/Tegucigalpa. Los trabajos diarios del 28, 29 y 30 de noviembre finalizaron correctamente.
+- Último ZIP: backups/bastion-backup-2026-11-30-170140.zip; 65,785,953 bytes (~62.7 MiB), almacenado a las 17:02:22 de Honduras. Se comprobó existencia/metadatos, no se volvió a descargar/restaurar ese ZIP hoy.
+- La copia consistente detiene temporalmente API/trabajadores. El último trabajo duró unos 151 segundos; es una interrupción planificada existente, no un respaldo sin impacto. Considerarla al operar a las 17:00.
+- La restauración integral ensayada está documentada con fecha 20 de noviembre; esa evidencia no resuelve A01 ni equivale a un nuevo ensayo del ZIP de hoy.
+- Colas: cero correos pending vencidos por más de una hora; no hay filas en la cola comercial de cotizaciones. Core conserva 33 enviados, 3 fallidos y 1 cancelado históricos. No se reenviaron.
+- PDF: 2 ready, 7 failed y 7 expired; ninguno running/uploading antiguo. Estos conteos históricos no identifican por sí solos una causa actual.
+
+ESTADO PUBLICADO Y CONTROLES QUE FUNCIONAN
+- AWS: c1b1b3c5a4407e6d31d900abb452486dbf8b436f; ejecutable 8f64aaf424107e9ab41a4ba439bb03ecb121edb17c5878d4c51b79e9de0be871 coincide con el comprobante publicado.
+- Bluehost: 7d86f48c5ad410bc05f210eeb38f432e5a57f9ce. GitHub/local: 8c765d1, cierre documental posterior. Diferentes hashes corresponden a frontend y documentación posteriores, no a un backend pendiente de este cambio de columnas.
+- Los seis archivos Python del motor de respaldos instalado coinciden con Git tras normalizar finales de línea.
+- Readiness HTTPS 200/MySQL; perfil, facturas y licitaciones sin sesión responden 401. CORS devuelve únicamente el origen de Bastion incluso al consultar desde otro origen, por lo que ese otro origen no obtiene permiso de lectura del navegador.
+- Frontend con CSP restringida, frame-ancestors none, nosniff y referrer-policy; API con no-store. Enlaces profundos entregan la SPA.
+- Archivos de configuración y claves inspeccionados tienen modo 0600. No se mostraron valores.
+- Revisión de código: cookies __Host, CSRF/origen, proxies confiables, Argon2 limitado fuera del runtime, TOTP antirrepetición, límite de dos sesiones, OAuth PKCE/alcances y MySQL VerifyIdentity.
+- No se encontró uso directo de dangerouslySetInnerHTML ni tokens de sesión en el almacenamiento web revisado. No equivale a descartar toda vulnerabilidad XSS.
+
+PENDIENTES FUNCIONALES Y DOCUMENTALES
+- Administración de usuarios: editar Persona/rol existe en backend pero no está expuesto en la pantalla. Cambio de correo con confirmación y restablecimiento administrativo de TOTP tras verificar identidad están documentados pero sin flujo completo encontrado.
+- Inventario físico, activos y planilla continúan fuera del alcance comercial cerrado. Migración histórica permanece pendiente por decisión explícita del propietario.
+- Contabilidad es una base acotada: no automatiza cobros, costo de ventas e impuestos soportados; sin multimoneda, kardex, depreciación ni declaraciones.
+- Android estable: firma/distribución y ensayo en equipo físico pendientes. El límite de carga de 20 MiB impide preparar desde teléfono el ZIP actual de ~62.7 MiB; es una limitación documentada, no fallo de restauración de escritorio.
+- Conversión Cotización→Orden rechaza descuentos, ISV18 y cantidades fraccionarias que no puede conservar. Adjudicación→Factura exige precisión compatible. Son límites explícitos, no pérdidas silenciosas confirmadas.
+- Reglas de corrección/sustitución de ofertas enviadas y tratamiento de borradores vinculados eliminados requieren definición.
+- AGENTS.md afirma MCP pospuesto, mientras docs/06-mcp.md y código lo tienen habilitado. Ajustes/Cotizaciones (Settings.tsx:61) dice que PDF/adjuntos/envío/conversión están pendientes aunque existen. Hay fichas de primeros cortes con mensajes similares: consolidar estado vigente y dejar historial identificado.
+
+ORDEN PROPUESTO DE CORRECCIÓN
+1. A01, A02 y A03: credenciales después de recuperación/reactivación e integridad de ofertas enviadas; regresiones aisladas antes de publicar.
+2. A04–A09: recuperación bootstrap, guardas de formulario, SMTP atómico, paginación, reconciliación PDF y validación de columnas.
+3. O01–O03: reconciliación systemd, mantenimiento controlado y soporte MySQL. Comprobar respaldo y posibilidad de reversión antes de intervenir.
+4. Instrumentación de latencia y Scout; evidencia de políticas de perímetro/replicación; consolidación documental y pendientes comerciales.
+
+LÍMITES
+No se hizo explotación contra producción, prueba de carga, escaneo de puertos externo, envío de correo, modificación IAM/DNS, restauración nueva ni comprobación física Android. Las reglas AWS/Bluehost fuera de los permisos disponibles no están acreditadas. Este informe no usa un porcentaje global de completitud porque mezcla alcance operativo, paridad pendiente y ampliaciones futuras.

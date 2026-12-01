@@ -71,9 +71,7 @@ op('PATCH','/api/v1/settings/modules/{module_id}',obj({enabled:bool}),[],'admin'
 op('POST','/api/v1/settings/mail-outbox/{id}/retry',null,[],'admin','Reintentar');
 op('PUT','/api/v1/settings/sar',obj({settings:obj({limit_range:str(),limit_date:optional(date),current_invoice:str(),sar_text:str()}),version:str()}),[],'admin','Editar SAR');
 op('PUT','/api/v1/settings/core/company.profile',obj({value:obj({name:str(),rtn:str(),email:str(),phone:str(),address:str()})}),[],'admin','Datos de empresa');
-op('PUT','/api/v1/settings/core/smtp.host',obj({value:str()}),[],'admin','Servidor de correo');
-op('PUT','/api/v1/settings/core/smtp.port',obj({value:int({enum:[465,587]})}),[],'admin','Puerto de correo');
-op('PUT','/api/v1/settings/core/smtp.tls_mode',obj({value:en('implicit_tls','starttls_required')}),[],'admin','Seguridad del correo');
+op('PUT','/api/v1/settings/smtp',{...obj({host:str({minLength:1,maxLength:253}),port:int({enum:[465,587]}),tls_mode:en('implicit_tls','starttls_required')}),'x-smtp-configuration':true},[],'admin','Configurar servidor de correo');
 op('GET','/api/v1/settings/backups',null,[],'admin','Respaldos');
 op('GET','/api/v1/procesos/dashboard',null,[],'procesos/consulta/ver','Resumen').module='procesos';
 // Normalized labels and enum expansion are reviewed UI metadata, not arbitrary API entry.

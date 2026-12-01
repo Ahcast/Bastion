@@ -9163,61 +9163,29 @@
       }
     },
     {
-      "path": "/api/v1/settings/core/smtp.host",
+      "path": "/api/v1/settings/smtp",
       "method": "PUT",
       "module": "core",
-      "title": "Servidor de correo",
+      "title": "Configurar servidor de correo",
       "permission": "admin",
       "parameters": [],
       "source": "crates/api/src/lib.rs",
       "body": {
         "type": "object",
         "properties": {
-          "value": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "value"
-        ]
-      }
-    },
-    {
-      "path": "/api/v1/settings/core/smtp.port",
-      "method": "PUT",
-      "module": "core",
-      "title": "Puerto de correo",
-      "permission": "admin",
-      "parameters": [],
-      "source": "crates/api/src/lib.rs",
-      "body": {
-        "type": "object",
-        "properties": {
-          "value": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253
+          },
+          "port": {
             "type": "integer",
             "enum": [
               465,
               587
             ]
-          }
-        },
-        "required": [
-          "value"
-        ]
-      }
-    },
-    {
-      "path": "/api/v1/settings/core/smtp.tls_mode",
-      "method": "PUT",
-      "module": "core",
-      "title": "Seguridad del correo",
-      "permission": "admin",
-      "parameters": [],
-      "source": "crates/api/src/lib.rs",
-      "body": {
-        "type": "object",
-        "properties": {
-          "value": {
+          },
+          "tls_mode": {
             "type": "string",
             "enum": [
               "implicit_tls",
@@ -9226,8 +9194,11 @@
           }
         },
         "required": [
-          "value"
-        ]
+          "host",
+          "port",
+          "tls_mode"
+        ],
+        "x-smtp-configuration": true
       }
     },
     {

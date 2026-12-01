@@ -24,6 +24,33 @@ from bastion_backup_zip import write_archive
 
 KEY = re.compile(r'backups/bastion-backup-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}\.zip')
 
+# Fixed identifiers only. Old backups may predate OAuth/account-flow tables.
+RESTORED_CREDENTIAL_COLUMNS = {
+    'sessions': 'revoked_at', 'trusted_devices': 'revoked_at',
+    'otp_challenges': 'consumed_at', 'totp_recovery_codes': 'consumed_at',
+    'bootstrap_setups': 'consumed_at', 'account_tokens': 'consumed_at',
+    'totp_enrollment_tokens': 'consumed_at', 'oauth_grants': 'revoked_at',
+    'oauth_consent_requests': 'consumed_at', 'oauth_authorization_codes': 'consumed_at',
+    'oauth_refresh_tokens': 'consumed_at',
+}
+
+
+def restored_credential_sql(tables):
+    if not {'sessions', 'trusted_devices'}.issubset(tables):
+        raise ValueError('Restored database is missing core credential tables')
+    statements = ['START TRANSACTION']
+    for table, column in RESTORED_CREDENTIAL_COLUMNS.items():
+        if table in tables:
+            extra = ",revocation_reason='backup_restoration'" if table == 'oauth_grants' else ''
+            statements.append(f'UPDATE {table} SET {column}=UTC_TIMESTAMP(6){extra} WHERE {column} IS NULL')
+    if 'oauth_access_tokens' in tables:
+        statements.append('UPDATE oauth_access_tokens SET expires_at=UTC_TIMESTAMP(6) WHERE expires_at>UTC_TIMESTAMP(6)')
+    if 'mcp_quote_email_confirmations' in tables:
+        statements.append('UPDATE mcp_quote_email_confirmations SET denied_at=UTC_TIMESTAMP(6) WHERE confirmed_at IS NULL AND denied_at IS NULL')
+    if 'mail_outbox' in tables:
+        statements.append("UPDATE mail_outbox SET delivery_status='cancelled',body_ciphertext='',last_error_code='backup_restoration' WHERE account_token_id IS NOT NULL AND delivery_status IN ('pending','failed','delivering')")
+    return ';\n'.join([*statements, 'COMMIT']) + ';'
+
 
 class GuardedReader:
     def __init__(self, stream, root): self.stream, self.root = stream, root
@@ -141,7 +168,7 @@ class Engine:
         plan = restore_plan(manifest)
         if shutil.disk_usage(self.root).free < sum(x['size'] for x in manifest['files']) + 1024**3:
             raise ValueError('Insufficient space for restoration')
-        summary = f"Respaldo del {manifest.get('created_utc', '')}. Se reemplazará la base principal completa: facturas, cotizaciones, órdenes, usuarios, roles, permisos y configuración; {len(plan['local_files'])} archivos locales y {len(plan['s3_objects'])} objetos de S3. Los objetos operativos posteriores al respaldo se retirarán. Se cerrarán todas las sesiones. No se reemplaza código ni backups/."
+        summary = f"Respaldo del {manifest.get('created_utc', '')}. Se reemplazará la base principal completa: facturas, cotizaciones, órdenes, usuarios, roles, permisos y configuración; {len(plan['local_files'])} archivos locales y {len(plan['s3_objects'])} objetos de S3. Los objetos operativos posteriores al respaldo se retirarán. Se cerrarán sesiones y dispositivos, se revocarán conexiones OAuth y se invalidarán enlaces temporales y códigos de recuperación anteriores. La contraseña y el autenticador configurados en la copia se conservan. No se reemplaza código ni backups/."
         return (manifest, plan) if details else summary
 
     @contextlib.contextmanager
@@ -304,7 +331,9 @@ class Engine:
                             try: process.stdin.close()
                             finally: watchdog.cancel()
                         if process.wait(timeout=7200): raise RuntimeError('Database restoration failed')
-                subprocess.run(['mysql', *options, '--binary-mode=1', self.cfg['MYSQL_DATABASE'], '-e', 'UPDATE sessions SET revoked_at=UTC_TIMESTAMP(6) WHERE revoked_at IS NULL; UPDATE trusted_devices SET revoked_at=UTC_TIMESTAMP(6) WHERE revoked_at IS NULL;'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+                progress('Invalidando credenciales recuperadas')
+                tables = subprocess.run(['mysql', *options, '--batch', '--skip-column-names', self.cfg['MYSQL_DATABASE'], '-e', 'SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()'], check=True, capture_output=True, timeout=120).stdout.decode().splitlines()
+                subprocess.run(['mysql', *options, '--binary-mode=1', self.cfg['MYSQL_DATABASE'], '-e', restored_credential_sql(set(tables))], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
                 for item in plan['local_files']:
                     progress('Restaurando archivos locales')
                     root = LOCAL_ROOTS[item['namespace']]

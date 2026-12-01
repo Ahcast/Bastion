@@ -365,6 +365,10 @@ pub fn router(
             get(list_role_permissions),
         )
         .route("/api/v1/settings/core", get(get_core_settings))
+        .route(
+            "/api/v1/settings/smtp",
+            axum::routing::put(set_smtp_settings),
+        )
         .route("/api/v1/settings/sar", get(sar::get).put(sar::put))
         .route(
             "/api/v1/settings/core/{key}",
@@ -1254,6 +1258,21 @@ async fn get_core_settings(
         .map_err(ApiError)
 }
 
+async fn set_smtp_settings(
+    State(state): State<ApiState>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<bastion_core::SmtpSettingsInput>,
+) -> Result<StatusCode, ApiError> {
+    let actor = actor(&state, &headers).await?;
+    state
+        .core
+        .admin()
+        .set_smtp_settings(actor.id, body)
+        .await
+        .map_err(ApiError)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn set_core_setting(
     State(state): State<ApiState>,
     headers: axum::http::HeaderMap,
@@ -1789,6 +1808,57 @@ impl IntoResponse for ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn smtp_block_endpoint_requires_origin_csrf_and_authentication() {
+        use tower::ServiceExt;
+        // The lazy synthetic pool is never used: every request must be denied
+        // before database access, without relying on production configuration.
+        let pool = sqlx::mysql::MySqlPoolOptions::new()
+            .connect_lazy("mysql://synthetic:synthetic@127.0.0.1/never_connect")
+            .unwrap();
+        let core = CoreService::new(
+            bastion_core::Database::from_test_pool(pool),
+            "x".repeat(32),
+            [1; 32],
+        )
+        .unwrap();
+        let app = router(
+            core,
+            "https://example.test".into(),
+            vec![],
+            "/unused".into(),
+        )
+        .unwrap();
+        for (origin, csrf, expected) in [
+            ("https://untrusted.test", true, StatusCode::FORBIDDEN),
+            ("https://example.test", false, StatusCode::FORBIDDEN),
+            ("https://example.test", true, StatusCode::UNAUTHORIZED),
+        ] {
+            let mut builder = axum::http::Request::builder()
+                .method("PUT")
+                .uri("/api/v1/settings/smtp")
+                .header(ORIGIN, origin)
+                .header(CONTENT_TYPE, "application/json");
+            if csrf {
+                builder = builder
+                    .header(COOKIE, "__Host-bastion_csrf=synthetic-csrf")
+                    .header("x-csrf-token", "synthetic-csrf");
+            }
+            let mut request = builder
+                .body(axum::body::Body::from(
+                    r#"{"host":"mail.example.test","port":465,"tls_mode":"implicit_tls"}"#,
+                ))
+                .unwrap();
+            request
+                .extensions_mut()
+                .insert(ConnectInfo("127.0.0.1:5010".parse::<SocketAddr>().unwrap()));
+            assert_eq!(
+                app.clone().oneshot(request).await.unwrap().status(),
+                expected
+            );
+        }
+    }
 
     #[tokio::test]
     async fn malformed_invitation_returns_actionable_error_without_secret_details() {

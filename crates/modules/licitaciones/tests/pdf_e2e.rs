@@ -261,6 +261,81 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
         .unwrap();
     assert_eq!(prepared.conversions.len(), 1);
     std::fs::remove_dir_all(stage).unwrap();
+    // Simulate interrupted API ownership without killing any service. A live
+    // coordinator lock prevents reconciliation; after it is released the real
+    // broker confirms the missing worker and the job becomes retryable at once.
+    for state in ["running", "uploading"] {
+        let interrupted = service
+            .create_pdf_job(1, exp.id, exp.version)
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE licitaciones_pdf_jobs SET state=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?",
+        )
+        .bind(state)
+        .bind(&interrupted.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            let held = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .mode(0o600)
+                .open("/var/lib/bastion-tender/incoming/.pdf-coordinator.lock")
+                .unwrap();
+            held.try_lock().unwrap();
+            assert!(!service.process_one_pdf_job().await.unwrap());
+            assert_eq!(
+                service
+                    .pdf_job(1, exp.id, &interrupted.id)
+                    .await
+                    .unwrap()
+                    .state,
+                state
+            );
+        }
+        assert!(service.process_one_pdf_job().await.unwrap());
+        assert_eq!(
+            service
+                .pdf_job(1, exp.id, &interrupted.id)
+                .await
+                .unwrap()
+                .state,
+            "failed"
+        );
+        let (pending, delay): (bool, Option<i64>) = sqlx::query_as("SELECT cleanup_pending,TIMESTAMPDIFF(SECOND,updated_at,cleanup_after) FROM licitaciones_pdf_jobs WHERE id=?")
+            .bind(&interrupted.id).fetch_one(&pool).await.unwrap();
+        assert!(pending);
+        if state == "uploading" {
+            assert_eq!(delay, Some(900));
+            assert!(!service.clean_one_pdf_job().await.unwrap());
+            let pending: bool =
+                sqlx::query_scalar("SELECT cleanup_pending FROM licitaciones_pdf_jobs WHERE id=?")
+                    .bind(&interrupted.id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert!(pending, "Cleanup must not run before the settling deadline");
+            // Advance only the isolated fixture's deadline, without a sleep or
+            // touching any live upload, to exercise the same cleanup query.
+            sqlx::query("UPDATE licitaciones_pdf_jobs SET cleanup_after=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE id=?")
+                .bind(&interrupted.id).execute(&pool).await.unwrap();
+        } else {
+            assert_eq!(delay, None);
+        }
+        assert!(service.clean_one_pdf_job().await.unwrap());
+        let pending: bool =
+            sqlx::query_scalar("SELECT cleanup_pending FROM licitaciones_pdf_jobs WHERE id=?")
+                .bind(&interrupted.id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!pending);
+    }
     let job = service
         .create_pdf_job(1, exp.id, exp.version)
         .await
@@ -446,6 +521,19 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
         assert!(text.contains(expected), "missing {expected}: {text}");
     }
     std::fs::remove_file(&output).unwrap();
+    let exp = service
+        .copy_attachment(
+            1,
+            exp.id,
+            exp.version,
+            "sent-direct-reference-01",
+            AttachmentCopy {
+                section: AttachmentSection::Legal,
+                source_id: source.id,
+            },
+        )
+        .await
+        .unwrap();
     let job = service
         .create_pdf_job(1, exp.id, exp.version)
         .await
@@ -474,6 +562,36 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
     let ready = service.pdf_job(1, sent.id, &job.id).await.unwrap();
     assert_eq!(ready.state, "ready");
     assert_eq!(ready.expediente_version, sent.version);
+    assert!(service.download_pdf_job(1, sent.id, &job.id).await.is_ok());
+    // A published alias may share the Typst file referenced directly by the
+    // submitted offer. Deletion must roll back its purge and preserve the PDF.
+    let alias = library
+        .publish_form(
+            1,
+            "sent-source-alias-01",
+            bastion_colaboracion::PublishFormInput {
+                form_id: None,
+                expected_revision: None,
+                definition: bastion_colaboracion::FormDefinition {
+                    title: "Fuente compartida con oferta presentada".into(),
+                    section: bastion_colaboracion::FormSection::Legal,
+                    template_source_id: Some(source.id),
+                    variables: vec![],
+                },
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        service
+            .delete_published_template(1, alias.id, alias.revision)
+            .await,
+        Err(bastion_core::CoreError::Conflict)
+    ));
+    assert_eq!(
+        service.detail(1, sent.id).await.unwrap().version,
+        sent.version
+    );
     assert!(service.download_pdf_job(1, sent.id, &job.id).await.is_ok());
     assert!(matches!(
         service.create_pdf_job(1, sent.id, sent.version).await,

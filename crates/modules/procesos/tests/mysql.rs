@@ -571,6 +571,52 @@ async fn mysql57_import_permissions_history_and_disable() {
     let hidden_dashboard = service.overview(1, &hidden).await.unwrap();
     assert_eq!(hidden_dashboard, dashboard);
     let entities = service.entities(1).await.unwrap();
+    // Repeated reads by a clone share the loaded names. This direct SQL change
+    // exists only in the isolated fixture; supported imports invalidate below.
+    sqlx::query("UPDATE procesos_rows SET entidad='Uncached fixture entity' WHERE proceso_id=?")
+        .bind(&bulk_first)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(service.clone().entities(1).await.unwrap(), entities);
+    let fresh_service = ProcessService::new(core.database(), core.admin());
+    assert!(
+        fresh_service.entities(1).await.unwrap()["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|name| name == "Uncached fixture entity")
+    );
+    sqlx::query(
+        "UPDATE procesos_rows SET entidad='Secretaría de Salud Especial' WHERE proceso_id=?",
+    )
+    .bind(&bulk_first)
+    .execute(&pool)
+    .await
+    .unwrap();
+    core.admin()
+        .update_role(
+            1,
+            2,
+            None,
+            None,
+            Some(vec![bastion_core::RolePermissionInput {
+                module_id: "procesos".into(),
+                scope_key: "consulta".into(),
+                capability: "ver".into(),
+            }]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(service.entities(3).await.unwrap(), entities);
+    core.admin()
+        .update_role(1, 2, None, None, Some(vec![]))
+        .await
+        .unwrap();
+    assert!(
+        matches!(service.clone().entities(3).await, Err(CoreError::Forbidden)),
+        "Cached names must not bypass a withdrawn permission"
+    );
     assert!(
         entities["entities"]
             .as_array()
@@ -737,7 +783,8 @@ async fn mysql57_import_permissions_history_and_disable() {
         .execute(&pool)
         .await
         .unwrap();
-    let ready_d = csv('d', "2026-10-22T22:00:00-06:00", 'd');
+    let ready_d = csv('d', "2026-10-22T22:00:00-06:00", 'd')
+        .replace("Entidad de prueba", "Nueva entidad por Scout");
     let later_b = csv('b', "2026-10-22T22:00:00-06:00", 'b');
     let pending_old = csv('a', "2026-10-22T22:00:00-06:00", 'f');
     let old_source = service.detail(1, &id).await.unwrap().source;
@@ -747,7 +794,23 @@ async fn mysql57_import_permissions_history_and_disable() {
         (&pending_old, true),
     ]));
     let partial = partial_files.partial();
+    let before_import = service.entities(1).await.unwrap();
+    assert!(
+        !before_import["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|name| name == "Nueva entidad por Scout")
+    );
     let first_partial = local.import_local_scout(&partial).await.unwrap();
+    assert!(
+        service.clone().entities(1).await.unwrap()["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|name| name == "Nueva entidad por Scout"),
+        "An import by another service must invalidate the cached revision immediately"
+    );
     assert_eq!(first_partial.inserted, 1);
     assert_eq!(first_partial.deferred, 2);
     assert!(local.import_local_scout(&partial).await.unwrap().replayed);

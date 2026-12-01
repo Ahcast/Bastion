@@ -154,6 +154,10 @@ jobs:
           components: rustfmt
       - name: Compile workspace
         run: cargo check --workspace --locked
+      - name: Verify restored credential revocation in isolated MySQL
+        env:
+          BASTION_BACKUP_TEST_CONTAINER: ${{ job.services.mysql57.id }}
+        run: python3 -m unittest discover -s deploy/tests -p test_backup_credentials.py
       - name: Prepare isolated Cotizaciones test database
         run: docker exec ${{ job.services.mysql57.id }} mysql -uroot -pbastion_ci_only -e 'CREATE DATABASE bastion_cotizaciones_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
       - name: Prepare isolated invitation test database

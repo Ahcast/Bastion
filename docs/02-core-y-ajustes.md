@@ -152,3 +152,12 @@ Colaboración reutiliza el registro de módulos, permisos, almacenamiento privad
 
 
 En Clientes MCP se muestran las conexiones activas de la cuenta y se permite desconectarlas con confirmación. El alta comienza desde el cliente y Bastion guía la solicitud administrativa y el consentimiento individual. La aprobación, el consentimiento y la vigencia del acceso son estados separados. El historial de solicitudes permanece en la bitácora. Ver `06-mcp.md`.
+
+
+## Correcciones de cuentas y SMTP — 2026-11-30
+
+Desactivar una cuenta invalida también los códigos de recuperación TOTP, los enrolamientos pendientes y los enlaces de invitación/recuperación, y cancela los correos de cuenta pendientes o en proceso. Reactivar repite esta invalidación para cuentas desactivadas por versiones anteriores, reinicia el contador del autenticador y exige una invitación nueva. Cada enrolamiento completado sustituye todos los códigos de recuperación de generaciones anteriores. No se eliminan el usuario ni su historial.
+
+La primera cuenta administrativa, creada sin administrador creador, puede solicitar recuperación de contraseña usando exclusivamente sus propias credenciales SMTP previamente configuradas mientras conserve estado activo y rol Administrador del sistema. Si no tiene dichas credenciales, la respuesta pública sigue siendo genérica y no se selecciona otro remitente. Las demás cuentas siguen utilizando al administrador creador según la política existente.
+
+El formulario SMTP guarda servidor, puerto y TLS como un bloque atómico: `465` corresponde a TLS implícito y `587` a STARTTLS obligatorio. Véase el contrato `PUT /api/v1/settings/smtp` en `05-api.md`.

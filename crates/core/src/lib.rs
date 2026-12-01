@@ -13,7 +13,7 @@ mod service;
 
 pub use admin::{
     AuditRecord, CoreAdmin, DomainActor, MailOutboxRecord, ModuleRecord, PersonInput, PersonLabel,
-    PersonRecord, RolePermissionInput, RoleRecord, SettingRecord, UserRecord,
+    PersonRecord, RolePermissionInput, RoleRecord, SettingRecord, SmtpSettingsInput, UserRecord,
 };
 pub use config::{AppConfig, ConfigError, DatabaseConfig};
 pub use dashboard::{DashboardPeriod, DashboardPoint, DashboardQuery, DashboardWindow};

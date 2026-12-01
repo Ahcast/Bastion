@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, MySql, QueryBuilder, Row, Transaction};
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 #[path = "dashboard.rs"]
 mod dashboard;
@@ -18,6 +20,19 @@ use crate::{MAX_ROWS, SCOUT_FIELDS, ScoutRow, parse_csv};
 pub struct ProcessService {
     database: Database,
     admin: CoreAdmin,
+    entities_cache: Arc<tokio::sync::Mutex<Option<EntityCache>>>,
+}
+
+struct EntityCache {
+    import_revision: u64,
+    expires_at: Instant,
+    names: Vec<String>,
+}
+
+impl EntityCache {
+    fn valid(&self, revision: u64, now: Instant) -> bool {
+        self.import_revision == revision && now < self.expires_at
+    }
 }
 
 #[derive(Clone, Default, Deserialize)]
@@ -148,7 +163,11 @@ impl ProcessService {
     }
 
     pub fn new(database: Database, admin: CoreAdmin) -> Self {
-        Self { database, admin }
+        Self {
+            database,
+            admin,
+            entities_cache: Arc::new(tokio::sync::Mutex::new(None)),
+        }
     }
 
     pub async fn migrate(database: &Database) -> Result<(), CoreError> {
@@ -254,6 +273,22 @@ impl ProcessService {
 
     pub async fn entities(&self, actor: u64) -> Result<serde_json::Value, CoreError> {
         let mut tx = self.begin(actor, "consulta", "ver").await?;
+        // Authorization and module state are never cached. The indexed import
+        // revision also detects Scout writes by a different service/process.
+        let revision: u64 = sqlx::query_scalar(
+            "SELECT CAST(COALESCE(MAX(id),0) AS UNSIGNED) FROM procesos_imports",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let mut cached = self.entities_cache.lock().await;
+        if let Some(entry) = cached
+            .as_ref()
+            .filter(|entry| entry.valid(revision, Instant::now()))
+        {
+            let result = serde_json::json!({"entities":entry.names});
+            tx.commit().await?;
+            return Ok(result);
+        }
         let mut query = QueryBuilder::<MySql>::new(
             "SELECT DISTINCT r.entidad FROM procesos_rows r WHERE NOT (",
         );
@@ -265,7 +300,13 @@ impl ProcessService {
             return Err(CoreError::Conflict);
         }
         tx.commit().await?;
-        Ok(serde_json::json!({"entities":names}))
+        let result = serde_json::json!({"entities":names});
+        *cached = Some(EntityCache {
+            import_revision: revision,
+            expires_at: Instant::now() + Duration::from_secs(30),
+            names,
+        });
+        Ok(result)
     }
 
     pub async fn overview(
@@ -504,6 +545,7 @@ impl ProcessService {
         )
         .await?;
         tx.commit().await?;
+        *self.entities_cache.lock().await = None;
         Ok(result)
     }
 
@@ -818,6 +860,19 @@ fn safe_cell(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn entity_cache_expires_and_invalidates_on_any_import_revision() {
+        let now = Instant::now();
+        let entry = EntityCache {
+            import_revision: 9,
+            expires_at: now + Duration::from_secs(30),
+            names: vec!["Secretaría de Salud".into()],
+        };
+        assert!(entry.valid(9, now));
+        assert!(!entry.valid(10, now));
+        assert!(!entry.valid(9, now + Duration::from_secs(30)));
+        assert!(!entry.valid(9, now + Duration::from_secs(31)));
+    }
     #[test]
     fn honduras_date_bounds_do_not_shift_the_local_day() {
         let (days, weeks) = calendar(NaiveDate::from_ymd_opt(2027, 1, 3).unwrap()).unwrap();

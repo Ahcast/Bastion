@@ -68,17 +68,25 @@ async fn mysql57_confirmation_is_human_bound_and_queues_only_once() {
         .set_module_enabled(actor, "cotizaciones", true)
         .await
         .unwrap();
-    for (key, value) in [
-        ("company.profile", json!({"name":"Empresa de prueba"})),
-        ("smtp.host", json!("mail.example.invalid")),
-        ("smtp.port", json!(587)),
-        ("smtp.tls_mode", json!("starttls_required")),
-    ] {
-        core.admin()
-            .set_core_setting(actor, key, value)
-            .await
-            .unwrap();
-    }
+    core.admin()
+        .set_core_setting(
+            actor,
+            "company.profile",
+            json!({"name":"Empresa de prueba"}),
+        )
+        .await
+        .unwrap();
+    core.admin()
+        .set_smtp_settings(
+            actor,
+            bastion_core::SmtpSettingsInput {
+                host: "mail.example.invalid".into(),
+                port: 587,
+                tls_mode: "starttls_required".into(),
+            },
+        )
+        .await
+        .unwrap();
     // A deliberately unusable SMTP credential ensures this fixture can only
     // enqueue. No mail worker is started by these tests.
     sqlx::query("INSERT INTO user_smtp_credentials (user_id,smtp_email,password_ciphertext) VALUES (?,'sender@example.invalid',X'01')")

@@ -354,3 +354,8 @@ Ajuste confirmado por el propietario: la tarjeta principal cuenta facturas emiti
 ## Orden de columnas de oferta económica — 2026-11-29
 
 El propietario solicita reordenar columnas y conservar ese orden en el PDF. El editor añade controles ↑/↓ accesibles, también táctiles. El orden se guarda en la lista existente de columnas del expediente y lo usan todos los lotes, la vista previa y el PDF final. No cambia la arquitectura, el formato persistido ni los permisos. [Reglas de columnas](modulos/licitaciones.md#columnas-de-listas-de-precios-por-expediente).
+
+
+## Correcciones de auditoría — 2026-11-30
+
+Por instrucción del propietario se corrigen primero las credenciales recuperadas/reactivadas y la conservación de expedientes enviados, después los defectos funcionales de la auditoría. Las pruebas usan fixtures y bases aisladas; no crean cuentas ni documentos de prueba en producción. Se conserva la arquitectura AWS/Bluehost/MySQL y la migración histórica sigue pospuesta. El estado por hallazgo, validación y publicación se registra en [seguimiento de auditoría](revisiones/2026-11-30-correcciones.md). Construir o probar no equivale a desplegar.

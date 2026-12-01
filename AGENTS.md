@@ -36,4 +36,4 @@ Construir una nueva aplicación en Rust que conserve los módulos, procesos, cam
 
 ## Estado
 
-El repositorio implementa el Core con autenticación, sesiones, ajustes, autorización y auditoría, frontend React y módulos de negocio. Las fichas de `docs/modulos/` y `docs/09-despliegue.md` registran el alcance y despliegue de cada módulo; disponibilidad, activación y paridad son estados distintos. MCP sigue pospuesto conforme a `docs/06-mcp.md`. Lo marcado `Pendiente` requiere definición o verificación antes de considerarse requisito cerrado.
+El repositorio implementa el Core con autenticación, sesiones, ajustes, autorización y auditoría, frontend React y módulos de negocio. Las fichas de `docs/modulos/` y `docs/09-despliegue.md` registran el alcance y despliegue de cada módulo; disponibilidad, activación y paridad son estados distintos. MCP/OAuth está implementado y publicado conforme a `docs/06-mcp.md`; sus capacidades siguen sujetas a alcances, permisos y consentimiento. Lo marcado `Pendiente` requiere definición o verificación antes de considerarse requisito cerrado.

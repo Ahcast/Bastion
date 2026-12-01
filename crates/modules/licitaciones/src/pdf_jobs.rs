@@ -28,6 +28,115 @@ fn job_id(id: &str) -> Result<(), CoreError> {
     Ok(())
 }
 
+// One API process owns staging, broker work and upload at a time. Unlike a
+// database lease, this lock cannot expire during a network interruption. It is
+// released by the OS on restart and its descriptor is not inherited on exec.
+#[cfg(target_os = "linux")]
+fn coordinator_lock() -> Result<Option<std::fs::File>, CoreError> {
+    coordinator_lock_at(std::path::Path::new(
+        "/var/lib/bastion-tender/incoming/.pdf-coordinator.lock",
+    ))
+}
+
+#[cfg(target_os = "linux")]
+fn coordinator_lock_at(path: &std::path::Path) -> Result<Option<std::fs::File>, CoreError> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|_| CoreError::Overloaded)?;
+    let info = file.metadata().map_err(|_| CoreError::Overloaded)?;
+    let owner = std::fs::metadata("/proc/self").map_err(|_| CoreError::Overloaded)?;
+    if !info.is_file() || info.nlink() != 1 || info.uid() != owner.uid() || info.mode() & 0o077 != 0
+    {
+        return Err(CoreError::Overloaded);
+    }
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(_) => Err(CoreError::Overloaded),
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn coordinator_lock() -> Result<Option<std::fs::File>, CoreError> {
+    Err(CoreError::Overloaded)
+}
+
+#[cfg(target_os = "linux")]
+async fn broker_idle(identifier: &str) -> Result<bool, CoreError> {
+    job_id(identifier)?;
+    let identifier = identifier.to_owned();
+    tokio::task::spawn_blocking(move || {
+        use std::{
+            io::{Read, Write},
+            os::unix::net::UnixStream,
+            time::Duration,
+        };
+        let mut socket = UnixStream::connect("/run/bastion-tender-launcher.sock")
+            .map_err(|_| CoreError::Overloaded)?;
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .map_err(|_| CoreError::Overloaded)?;
+        socket
+            .set_write_timeout(Some(Duration::from_secs(5)))
+            .map_err(|_| CoreError::Overloaded)?;
+        socket
+            .write_all(format!("status:{identifier}\n").as_bytes())
+            .map_err(|_| CoreError::Overloaded)?;
+        let mut response = [0u8; 5];
+        socket
+            .read_exact(&mut response)
+            .map_err(|_| CoreError::Overloaded)?;
+        match &response {
+            b"idle\n" => Ok(true),
+            b"busy\n" => Ok(false),
+            // Old/unavailable brokers fail closed; deploy the broker first.
+            _ => Err(CoreError::Overloaded),
+        }
+    })
+    .await
+    .map_err(|_| CoreError::Overloaded)?
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn broker_idle(_identifier: &str) -> Result<bool, CoreError> {
+    Err(CoreError::Overloaded)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod recovery_tests {
+    use super::*;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    #[test]
+    fn coordinator_is_exclusive_releases_on_close_and_rejects_unsafe_files() {
+        let root = std::env::temp_dir().join(format!(
+            "tender-coordinator-{}",
+            DocumentService::object_suffix()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join("owner.lock");
+        let held = coordinator_lock_at(&path).unwrap().unwrap();
+        assert!(coordinator_lock_at(&path).unwrap().is_none());
+        drop(held);
+        drop(coordinator_lock_at(&path).unwrap().unwrap());
+        symlink(&path, root.join("symlink.lock")).unwrap();
+        assert!(coordinator_lock_at(&root.join("symlink.lock")).is_err());
+        std::fs::hard_link(&path, root.join("hardlink.lock")).unwrap();
+        assert!(coordinator_lock_at(&path).is_err());
+        std::fs::remove_file(root.join("hardlink.lock")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o666)).unwrap();
+        assert!(coordinator_lock_at(&path).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
 impl TenderService {
     /// Queue one version of an expediente. A row lock serializes duplicate
     /// requests; the worker will recheck permissions and the source version.
@@ -176,13 +285,34 @@ impl TenderService {
         if !Self::pdf_generation_enabled() {
             return Ok(false);
         }
+        let Some(_owner) = coordinator_lock()? else {
+            return Ok(false);
+        };
         let mut tx = self.database.pool().begin().await?;
         let enabled: Option<bool> = sqlx::query_scalar("SELECT (included_in_release AND environment_allowed AND enabled) FROM module_registry WHERE module_id='licitaciones' FOR UPDATE").fetch_optional(&mut *tx).await?;
         if enabled != Some(true) {
             tx.commit().await?;
             return Ok(false);
         }
-        sqlx::query("UPDATE licitaciones_pdf_jobs SET state='failed',cleanup_pending=1,updated_at=UTC_TIMESTAMP(6) WHERE state IN ('running','uploading') AND updated_at<UTC_TIMESTAMP(6)-INTERVAL 6 HOUR").execute(&mut *tx).await?;
+        // With the coordinator lock held, no live API owns these jobs. A
+        // privileged read-only check still protects a surviving isolated worker
+        // or broker before we change state or schedule any object cleanup.
+        let orphan: Option<(String,u64,u64,u64,String)> = sqlx::query_as("SELECT id,expediente_id,actor_id,expediente_version,state FROM licitaciones_pdf_jobs WHERE state IN ('running','uploading') ORDER BY updated_at LIMIT 1 FOR UPDATE")
+            .fetch_optional(&mut *tx).await?;
+        if let Some((id, expedient, actor, version, previous_state)) = orphan {
+            if !broker_idle(&id).await? {
+                tx.commit().await?;
+                return Ok(false);
+            }
+            // An upload accepted remotely can finish after an API crash. Give
+            // it a settling window longer than the 600s storage timeout; the
+            // deployment must also terminate remaining API cgroup children.
+            sqlx::query("UPDATE licitaciones_pdf_jobs SET state='failed',cleanup_pending=1,cleanup_after=IF(?,UTC_TIMESTAMP(6)+INTERVAL 15 MINUTE,NULL),updated_at=UTC_TIMESTAMP(6) WHERE id=? AND state IN ('running','uploading')")
+                .bind(previous_state == "uploading").bind(id).execute(&mut *tx).await?;
+            event(&mut tx, actor, "pdf.interrupted", expedient, version).await?;
+            tx.commit().await?;
+            return Ok(true);
+        }
         let next:Option<(String,u64,u64,u64,String)>=sqlx::query_as("SELECT id,expediente_id,actor_id,expediente_version,object_key FROM licitaciones_pdf_jobs WHERE state='queued' ORDER BY created_at LIMIT 1 FOR UPDATE").fetch_optional(&mut *tx).await?;
         let Some((id, expediente_id, actor_id, expediente_version, object_key)) = next else {
             tx.commit().await?;

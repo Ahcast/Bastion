@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 base64.workspace = true
 chrono.workspace = true
+libc = "0.2"
 bastion-core = { path = "../../core" }
 bastion-colaboracion = { path = "../colaboracion" }
 serde.workspace = true

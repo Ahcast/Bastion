@@ -20,10 +20,12 @@ final class NativeForm {
         this.activity=activity;this.schema=schema;this.initial=initial;view=activity.column();
         JSONObject properties=schema.optJSONObject("properties");
         if(properties!=null)for(String key:Contracts.keys(properties)){
+            if(schema.optBoolean("x-smtp-configuration")&&key.equals("tls_mode"))continue;
             JSONObject s=properties.optJSONObject(key);if(s==null)continue;
             boolean required=Contracts.has(schema.optJSONArray("required"),key);
             fields.put(key,field(view,key,s,initial.opt(key),required));
         }
+        if(schema.optBoolean("x-smtp-configuration"))activity.text(view,"465 usa TLS implícito; 587 usa STARTTLS obligatorio. Se guardan juntos servidor, puerto y seguridad.",14);
         // Open dictionaries (tender values) have native key/value rows, never raw JSON editors.
         if(properties==null&&schema.opt("additionalProperties") instanceof JSONObject){
             JSONObject valueSchema=schema.optJSONObject("additionalProperties");
@@ -39,6 +41,11 @@ final class NativeForm {
     JSONObject value() throws Exception {
         JSONObject result=new JSONObject();
         for(Map.Entry<String,Value> f:fields.entrySet()){Object v=f.getValue().get();if(v!=null)result.put(f.getKey(),v);}
+        if(schema.optBoolean("x-smtp-configuration")){
+            int port=result.getInt("port");
+            if(port!=465&&port!=587)throw new IllegalArgumentException("Puerto SMTP inválido.");
+            result.put("tls_mode",port==465?"implicit_tls":"starttls_required");
+        }
         return result;
     }
     void set(String key,String value){EditText e=inputs.get(key);if(e!=null)e.setText(value);}

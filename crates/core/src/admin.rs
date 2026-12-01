@@ -9,6 +9,9 @@ use crate::{CoreError, Database};
 
 #[path = "fiscal.rs"]
 mod fiscal;
+#[path = "smtp_settings.rs"]
+mod smtp_settings;
+pub use smtp_settings::SmtpSettingsInput;
 
 #[derive(Clone)]
 pub struct CoreAdmin {
@@ -843,8 +846,24 @@ impl CoreAdmin {
                 .await?;
         }
         if let Some(status) = target_status {
-            sqlx::query("UPDATE users SET status=?,password_hash=IF(?='invitation_pending',NULL,password_hash),totp_enabled=IF(?='invitation_pending',0,totp_enabled),totp_secret_enc=IF(?='invitation_pending',NULL,totp_secret_enc) WHERE id=?")
-                .bind(status).bind(status).bind(status).bind(status).bind(id).execute(&mut *tx).await?;
+            sqlx::query("UPDATE users SET status=?,password_hash=IF(?='invitation_pending',NULL,password_hash),totp_enabled=IF(?='invitation_pending',0,totp_enabled),totp_secret_enc=IF(?='invitation_pending',NULL,totp_secret_enc),last_totp_counter=IF(?='invitation_pending',NULL,last_totp_counter) WHERE id=?")
+                .bind(status).bind(status).bind(status).bind(status).bind(status).bind(id).execute(&mut *tx).await?;
+            // Disable and reactivation are identity boundaries. Revoke again on
+            // reactivation to cover accounts disabled by an older release.
+            let now = Utc::now().naive_utc();
+            sqlx::query("UPDATE totp_recovery_codes SET consumed_at=? WHERE user_id=? AND consumed_at IS NULL")
+                .bind(now).bind(id).execute(&mut *tx).await?;
+            sqlx::query("UPDATE totp_enrollment_tokens SET consumed_at=? WHERE user_id=? AND consumed_at IS NULL")
+                .bind(now).bind(id).execute(&mut *tx).await?;
+            sqlx::query(
+                "UPDATE account_tokens SET consumed_at=? WHERE user_id=? AND consumed_at IS NULL",
+            )
+            .bind(now)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query("UPDATE mail_outbox SET delivery_status='cancelled',body_ciphertext='' WHERE account_token_id IN (SELECT id FROM account_tokens WHERE user_id=?) AND delivery_status IN ('pending','failed','delivering')")
+                .bind(id).execute(&mut *tx).await?;
             if status == "disabled" {
                 let now = Utc::now().naive_utc();
                 sqlx::query("UPDATE sessions SET revoked_at=?,revocation_reason='account_disabled' WHERE user_id=? AND revoked_at IS NULL").bind(now).bind(id).execute(&mut *tx).await?;
@@ -1021,6 +1040,9 @@ impl CoreAdmin {
     ) -> Result<(), CoreError> {
         self.require_admin(actor).await?;
         validate_core_setting(key, &value)?;
+        if matches!(key, "smtp.host" | "smtp.port" | "smtp.tls_mode") {
+            return self.set_smtp_field(actor, key, value).await;
+        }
         if key == "smtp.designated_admin_user_id" {
             let selected:Option<u64>=sqlx::query_scalar("SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.status='active' AND r.system_key='system_administrator'")
                 .bind(value.as_u64().ok_or(CoreError::Invalid)?).fetch_optional(&self.database.pool).await?;

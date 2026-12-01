@@ -48,3 +48,10 @@ Separar consulta, importación, marca/nota, exportación y purga. Purga debe req
 ## Pendientes
 
 CSV fuente, encabezados y normalización, clave de deduplicación, fechas, reglas de marca/notas, edad de purga y volumen/límites.
+
+
+### Caché del selector de entidades — 2026-11-30
+
+El catálogo de entidades conserva la consulta MySQL `DISTINCT`, la exclusión de municipalidades mediante `REGEXP`, el orden de la base y el límite de 5000 nombres. El resultado se reutiliza durante un máximo de 30 segundos mediante una caché en memoria compartida entre clones del servicio. Cada solicitud vuelve a verificar identidad, permisos y activación del módulo antes de acceder a la caché.
+
+La revisión se obtiene del identificador máximo de importación, usando la clave primaria del historial: una importación confirmada por Scout u otra instancia invalida la revisión en la siguiente consulta. El servicio que importa también limpia su propia caché después del commit. No se guardan errores ni resultados que superen el límite. No cambian el esquema, los filtros municipales ni la colación de nombres.

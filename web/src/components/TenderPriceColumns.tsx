@@ -40,6 +40,7 @@ export default function TenderPriceColumns({ columns, editable, busy, dirty, cha
     <summary>Columnas de la lista de precios</summary>
     <p>Esta configuración se aplica a todos los lotes del expediente y a su PDF. Ocultar columnas conserva sus valores. Si ocultas una columna básica, puedes completar sus datos desde «Datos básicos» de cada ítem.</p>
     <p>Usa ↑ y ↓ para cambiar el orden y pulsa «Guardar columnas del expediente». Las columnas visibles aparecerán en ese orden en la tabla, la vista previa y el PDF final.</p>
+    {customCount > 12 && <p role="status">Esta configuración anterior conserva {customCount} columnas propias. Para guardar cambios debes reducirlas a 12 o menos. Quitar una columna conserva sus valores guardados, pero agregarla otra vez no los recupera automáticamente.</p>}
     <fieldset disabled={busy || !editable}>
       {options.map((column, index) => <div className="row price-column-row" key={column.key}>
         <label className="checkbox"><input type="checkbox" checked={column.visible} onChange={event => update(column.key, { visible: event.target.checked })} />{column.label}</label>
@@ -49,7 +50,7 @@ export default function TenderPriceColumns({ columns, editable, busy, dirty, cha
         </div>
         {column.key.startsWith('custom_') && <>
           <input aria-label={`Nombre de columna ${column.label}`} value={column.label} maxLength={80} onChange={event => update(column.key, { label: event.target.value })} />
-          <button type="button" onClick={() => change(options.filter(value => value.key !== column.key))}>Eliminar columna {column.label}</button>
+          <button type="button" onClick={() => { if (window.confirm(`¿Quitar la columna «${column.label}»? Sus valores guardados se conservan, pero agregarla de nuevo no los recupera automáticamente.`)) change(options.filter(value => value.key !== column.key)); }}>Eliminar columna {column.label}</button>
         </>}
       </div>)}
       <label>Nombre de la nueva columna<input value={name} maxLength={80} onChange={event => setName(event.target.value)} placeholder="Marca, modelo, garantía…" /></label>

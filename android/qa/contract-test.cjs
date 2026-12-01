@@ -6,6 +6,11 @@ function schema(s,location){if(!s)return;if(s.properties){for(const k of s.requi
 for(const o of data.operations){assert.ok(routes.some(r=>new RegExp('^'+r.replace(/[.*+?^$()|[\]\\]/g,'\\$&').replace(/\{[^}]+\}/g,'[^/]+')+'$').test(o.path)),o.path+' is not a registered API route');schema(o.body,o.path);}
 for(const module of data.modules)assert.ok(data.operations.some(o=>o.module===module.id),module.id);
 assert.equal(data.modules.length,12);
+const smtp=data.operations.filter(o=>o.path==='/api/v1/settings/smtp');
+assert.equal(smtp.length,1);assert.equal(smtp[0].method,'PUT');assert.equal(smtp[0].permission,'admin');
+assert.equal(smtp[0].body['x-smtp-configuration'],true);
+assert.deepEqual(smtp[0].body.required,['host','port','tls_mode']);
+assert.equal(data.operations.some(o=>o.path.startsWith('/api/v1/settings/core/smtp.')),false,'Native SMTP must not edit partial settings');
 for(const p of ['/api/v1/cotizaciones','/api/v1/facturas','/api/v1/ordenes-compra']){const body=data.operations.find(o=>o.path===p&&o.method==='POST').body;assert.ok((body.properties.items||body.properties.products).items.properties.description);}
 console.log('PASS: native routes, required fields, document descriptions and reproducible contracts');
 const {X509Certificate}=require('node:crypto');

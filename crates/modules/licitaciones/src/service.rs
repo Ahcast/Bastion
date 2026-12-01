@@ -383,13 +383,22 @@ impl TenderService {
             .library
             .delete_form_sources_in_transaction(tx, actor, id, revision, include_archived)
             .await?;
-        let records: Vec<(u64, u64, serde_json::Value)> = sqlx::query_as(
-            "SELECT id,expediente_id,source_json FROM licitaciones_formularios FOR UPDATE",
+        // Removing a source must not invalidate a submitted document, including
+        // direct file references that do not appear among the form copies.
+        for source in &sources {
+            let submitted: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM licitaciones_archivos a JOIN licitaciones_expedientes e ON e.id=a.expediente_id WHERE a.source_id=? AND e.state='enviada' AND e.deleted_at IS NULL)")
+                .bind(source).fetch_one(&mut **tx).await?;
+            if submitted {
+                return Err(CoreError::Conflict);
+            }
+        }
+        let records: Vec<(u64, u64, serde_json::Value, String)> = sqlx::query_as(
+            "SELECT f.id,f.expediente_id,f.source_json,e.state FROM licitaciones_formularios f JOIN licitaciones_expedientes e ON e.id=f.expediente_id FOR UPDATE",
         )
         .fetch_all(&mut **tx)
         .await?;
         let mut affected = std::collections::BTreeSet::new();
-        for (copy_id, expedient_id, value) in records {
+        for (copy_id, expedient_id, value, state) in records {
             let form: PublishedForm =
                 serde_json::from_value(value).map_err(|_| CoreError::Invalid)?;
             if form.id != id
@@ -410,6 +419,11 @@ impl TenderService {
                     .template_source_id
                     .is_some_and(|source| sources.contains(&source))
             {
+                if state != "borrador" {
+                    // The caller owns the transaction: also roll back the
+                    // source purge, aliases and audit events prepared above.
+                    return Err(CoreError::Conflict);
+                }
                 sqlx::query("DELETE FROM licitaciones_formularios WHERE id=?")
                     .bind(copy_id)
                     .execute(&mut **tx)
@@ -656,7 +670,7 @@ pub(crate) async fn load(tx: &mut Transaction<'_, MySql>, id: u64) -> Result<Exp
         .transpose()
         .map_err(|_| CoreError::Invalid)?;
     if let Some(columns) = &price_columns {
-        crate::price_columns::validate(columns)?;
+        crate::price_columns::validate_stored(columns)?;
     }
     Ok(Expedient {
         id: e.id,
