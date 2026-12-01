@@ -164,7 +164,8 @@ const TABLE_SOURCE: &str = r#"#import "itemsLOT_NUMBER_LOT_STYLE.typ": items
 #let transporte(p) = if estilo == "bid" { p.transporte } else { decimal("0.00") }
 #let total(p) = if estilo == "jica" { calc.round(base(p), digits: 2) } else { base(p) + impuesto(p) + transporte(p) }
 #let valor(p, key) = {
-  if key == "numero" { str(p.numero) }
+  if p.at("pendientes", default: ()).contains(key) { "Pendiente" }
+  else if key == "numero" { str(p.numero) }
   else if key == "descripcion" { p.descripcion }
   else if key == "pais_origen" { p.at("pais_origen", default: "") }
   else if key == "fecha_entrega" { p.fecha_entrega }

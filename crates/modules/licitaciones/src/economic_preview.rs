@@ -45,6 +45,18 @@ impl TenderService {
         let snapshot = self
             .prepare_typst_snapshot_scoped(actor, id, expected, 1, lot, true)
             .await?;
+        let draft: serde_json::Value = serde_json::from_slice(
+            snapshot
+                .sources
+                .files
+                .get("preview.json")
+                .ok_or(CoreError::Invalid)?,
+        )
+        .map_err(|_| CoreError::Invalid)?;
+        let incomplete = draft
+            .get("draft")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or(CoreError::Invalid)?;
         let identifier = DocumentService::object_suffix();
         let root = PathBuf::from("/var/lib/bastion-tender/incoming").join(&identifier);
         fs::DirBuilder::new()
@@ -69,7 +81,12 @@ impl TenderService {
                     .ok_or(CoreError::Invalid)?
                     .as_slice()
             };
-            fs::write(root.join(format!("source-{:06}.typ", index + 1)), bytes)
+            let source = if incomplete {
+                [DRAFT_NOTICE.as_bytes(), bytes].concat()
+            } else {
+                bytes.to_vec()
+            };
+            fs::write(root.join(format!("source-{:06}.typ", index + 1)), source)
                 .map_err(|_| CoreError::Overloaded)?;
         }
         let count = u32::try_from(snapshot.order.len()).map_err(|_| CoreError::Invalid)?;
@@ -102,3 +119,11 @@ impl TenderService {
         })
     }
 }
+
+// A foreground notice repeats on every preview page without changing the
+// template's content area, totals or pagination. No user text is executable.
+#[cfg(target_os = "linux")]
+const DRAFT_NOTICE: &str = r##"#set page(foreground: align(top + center, pad(top: 8pt,
+  text(size: 8pt, fill: rgb("#a00000"))[BORRADOR — Datos pendientes. Importes provisionales.]
+)))
+"##;

@@ -48,6 +48,26 @@ fn prepare_typst_lot_sources_with_columns(
     lot_template: &str,
     columns: Option<&[crate::PriceColumn]>,
 ) -> Result<TypstLotSources, CoreError> {
+    prepare_typst_lot_sources_for_mode(
+        variables,
+        lots,
+        sizes,
+        total_pages,
+        lot_template,
+        columns,
+        false,
+    )
+}
+
+fn prepare_typst_lot_sources_for_mode(
+    variables: &[GlobalVariable],
+    lots: &BTreeMap<u32, Vec<LotItem>>,
+    sizes: &BTreeMap<u32, String>,
+    total_pages: u32,
+    lot_template: &str,
+    columns: Option<&[crate::PriceColumn]>,
+    economic_preview: bool,
+) -> Result<TypstLotSources, CoreError> {
     if total_pages == 0 || lot_template.len() > 100_000 {
         return Err(CoreError::Invalid);
     }
@@ -56,19 +76,19 @@ fn prepare_typst_lot_sources_with_columns(
     };
     input.validate()?;
     input.validate_form_config()?;
-    let get = |key: &str| -> Result<&str, CoreError> {
+    let get = |key: &str| -> Option<&str> {
         variables
             .iter()
             .find(|v| v.key == key)
             .and_then(|v| v.value.as_ref())
             .and_then(Value::as_str)
             .filter(|v| !v.trim().is_empty())
-            .ok_or(CoreError::Invalid)
     };
-    let count = get("lotes")?
+    let count = get("lotes")
+        .ok_or(CoreError::Invalid)?
         .parse::<u32>()
         .map_err(|_| CoreError::Invalid)?;
-    let style = get("stylo")?;
+    let style = get("stylo").ok_or(CoreError::Invalid)?;
     if !(1..=1000).contains(&count) || !matches!(style, "bid" | "std" | "jica") {
         return Err(CoreError::Invalid);
     }
@@ -76,14 +96,24 @@ fn prepare_typst_lot_sources_with_columns(
     if lot_template.matches(&marker).count() != 1 || lots.keys().any(|n| *n == 0 || *n > count) {
         return Err(CoreError::Invalid);
     }
+    let mut draft = false;
     let mut data = Map::new();
-    for key in ["lpn", "inst", "dia", "mes", "year", "stylo", "descripcion"] {
-        data.insert(key.into(), Value::String(get(key)?.to_owned()));
+    let required = ["lpn", "inst", "dia", "mes", "year", "stylo", "descripcion"];
+    for key in required
+        .into_iter()
+        .chain((style == "jica").then_some("destino"))
+    {
+        let value = match get(key) {
+            Some(value) => value,
+            None if economic_preview => {
+                draft = true;
+                "Pendiente"
+            }
+            None => return Err(CoreError::Invalid),
+        };
+        data.insert(key.into(), Value::String(value.to_owned()));
     }
     data.insert("lotes".into(), json!(count));
-    if style == "jica" {
-        data.insert("destino".into(), Value::String(get("destino")?.to_owned()));
-    }
     data.insert("total_paginas".into(), json!(total_pages));
     let mut files = crate::globals_typst::prepare_global_typst_sources(variables, total_pages)?;
     if let Some(columns) = columns {
@@ -103,16 +133,73 @@ fn prepare_typst_lot_sources_with_columns(
     );
     let mut offered_lots = Vec::new();
     for number in 1..=count {
-        let items = lots.get(&number).cloned().unwrap_or_default();
-        LotInput {
+        let mut items = lots.get(&number).cloned().unwrap_or_default();
+        let input = LotInput {
             items: items.clone(),
+        };
+        if economic_preview {
+            // Validate supplied values before making a render-only copy. Empty
+            // values stay empty in the expediente and in persisted lot rows.
+            input.draft_total(style)?;
+        } else {
+            input.total_for_columns(style, columns)?;
         }
-        .total_for_columns(style, columns)?;
+        let mut rows = Vec::with_capacity(items.len());
+        let origin_required = matches!(style, "bid" | "jica")
+            && columns
+                .map(|cols| cols.iter().any(|c| c.key == "pais_origen" && c.visible))
+                .unwrap_or(true);
+        for item in &mut items {
+            let mut pending = Vec::new();
+            if economic_preview {
+                for (key, value) in [
+                    ("descripcion", &mut item.descripcion),
+                    ("fecha_entrega", &mut item.fecha_entrega),
+                    ("unidad", &mut item.unidad),
+                ] {
+                    if value.is_empty() {
+                        *value = "Pendiente".into();
+                        pending.push(key);
+                    }
+                }
+                if item.pais_origen.is_empty() {
+                    item.pais_origen = "Pendiente".into();
+                    if origin_required {
+                        pending.push("pais_origen");
+                    }
+                }
+                for (key, value) in [
+                    ("cantidad", &mut item.cantidad),
+                    ("precio_unitario", &mut item.precio_unitario),
+                    ("transporte", &mut item.transporte),
+                ] {
+                    if value.is_empty() {
+                        *value = "0.00".into();
+                        if key != "transporte" || style == "bid" {
+                            pending.push(key);
+                        }
+                    }
+                }
+                if pending.contains(&"cantidad") || pending.contains(&"precio_unitario") {
+                    pending.extend(["subtotal", "isv", "total"]);
+                } else if pending.contains(&"transporte") {
+                    pending.push("total");
+                }
+            }
+            let mut row = serde_json::to_value(&*item).map_err(|_| CoreError::Invalid)?;
+            if !pending.is_empty() {
+                draft = true;
+                row.as_object_mut()
+                    .ok_or(CoreError::Invalid)?
+                    .insert("pendientes".into(), json!(pending));
+            }
+            rows.push(row);
+        }
         let json_name = format!("items{number}_{style}.json");
         let typ_name = format!("items{number}_{style}.typ");
         files.insert(
             json_name.clone(),
-            serde_json::to_vec(&items).map_err(|_| CoreError::Invalid)?,
+            serde_json::to_vec(&rows).map_err(|_| CoreError::Invalid)?,
         );
         // All user content is read as data; no value is interpolated into code.
         let country = if style == "bid" {
@@ -127,7 +214,7 @@ fn prepare_typst_lot_sources_with_columns(
             }
         };
         let source = format!(
-            "#let items = json(\"{json_name}\").enumerate().map(((index, p)) => (numero: index + 1, descripcion: p.descripcion, {country} fecha_entrega: p.fecha_entrega, cantidad: decimal(p.cantidad), unidad: p.unidad, precio_unitario: decimal(p.precio_unitario), extras: p.at(\"extras\", default: (:))))\n"
+            "#let items = json(\"{json_name}\").enumerate().map(((index, p)) => (numero: index + 1, descripcion: p.descripcion, {country} fecha_entrega: p.fecha_entrega, cantidad: decimal(p.cantidad), unidad: p.unidad, precio_unitario: decimal(p.precio_unitario), extras: p.at(\"extras\", default: (:)), pendientes: p.at(\"pendientes\", default: ())))\n"
         );
         files.insert(typ_name, source.into_bytes());
         let lot_name = format!("lote{number}-{style}.typ");
@@ -197,6 +284,12 @@ fn prepare_typst_lot_sources_with_columns(
     }
     totals.push_str(")\n#let total_general = totales_lotes.values().sum(default: decimal(\"0.00\"))\n#let datos = datos_base + (totales_lotes: totales_lotes, lpn_total: total_general)\n");
     files.insert("variables.typ".into(), totals.into_bytes());
+    if economic_preview {
+        files.insert(
+            "preview.json".into(),
+            serde_json::to_vec(&json!({"draft": draft})).map_err(|_| CoreError::Invalid)?,
+        );
+    }
     Ok(TypstLotSources {
         files,
         offered_lots,
@@ -259,13 +352,14 @@ impl crate::TenderService {
             );
             sizes.insert(number, size);
         }
-        let sources = prepare_typst_lot_sources_with_columns(
+        let sources = prepare_typst_lot_sources_for_mode(
             &expediente.variables,
             &lots,
             &sizes,
             total_pages,
             lot_template,
             expediente.price_columns.as_deref(),
+            economic_only,
         )?;
         let mut candidates = if economic_only {
             let mut entries = vec![crate::PdfOrderItem {
@@ -336,6 +430,157 @@ mod tests {
             transporte: "10.00".into(),
             precio_unitario: "100.00".into(),
         }
+    }
+    #[test]
+    fn preview_renders_pending_data_without_changing_the_inputs_or_final_rules() {
+        for style in ["bid", "std", "jica"] {
+            let mut vars = variables();
+            vars.iter_mut().find(|v| v.key == "stylo").unwrap().value = Some(json!(style));
+            vars.retain(|v| !["dia", "mes", "year", "descripcion"].contains(&v.key.as_str()));
+            let mut row = item();
+            row.fecha_entrega.clear();
+            row.precio_unitario.clear();
+            if style != "bid" {
+                row.transporte = "0.00".into();
+            }
+            let lots = BTreeMap::from([(1, vec![row])]);
+            let columns = crate::price_columns::basic_columns();
+            let template =
+                format!("#import \"items1_{style}.typ\": items\n#table(columns:1,[Original])");
+            let original = serde_json::to_value((&vars, &lots)).unwrap();
+            let sources = prepare_typst_lot_sources_for_mode(
+                &vars,
+                &lots,
+                &BTreeMap::new(),
+                1,
+                &template,
+                Some(&columns),
+                true,
+            )
+            .unwrap();
+            let preview: Value = serde_json::from_slice(&sources.files["preview.json"]).unwrap();
+            assert_eq!(preview["draft"], true);
+            let config: Value = serde_json::from_slice(&sources.files["config.json"]).unwrap();
+            for key in ["dia", "mes", "year", "descripcion"] {
+                assert_eq!(config[key], "Pendiente");
+            }
+            if style == "jica" {
+                assert_eq!(config["destino"], "Pendiente");
+            }
+            let rows: Value =
+                serde_json::from_slice(&sources.files[&format!("items1_{style}.json")]).unwrap();
+            assert_eq!(rows[0]["fecha_entrega"], "Pendiente");
+            assert_eq!(rows[0]["precio_unitario"], "0.00");
+            let pending = rows[0]["pendientes"].as_array().unwrap();
+            for key in [
+                "fecha_entrega",
+                "precio_unitario",
+                "subtotal",
+                "isv",
+                "total",
+            ] {
+                assert!(pending.contains(&json!(key)));
+            }
+            let table =
+                std::str::from_utf8(&sources.files[&format!("price-table-1-{style}.typ")]).unwrap();
+            assert!(table.contains("p.at(\"pendientes\", default: ()).contains(key)"));
+            assert_eq!(serde_json::to_value((&vars, &lots)).unwrap(), original);
+            assert!(
+                prepare_typst_lot_sources_with_columns(
+                    &vars,
+                    &lots,
+                    &BTreeMap::new(),
+                    1,
+                    &template,
+                    Some(&columns),
+                )
+                .is_err()
+            );
+        }
+    }
+    #[test]
+    fn preview_requires_style_and_lot_count_and_rejects_invalid_supplied_prices() {
+        let template = "#import \"items1_bid.typ\": items";
+        let mut vars = variables();
+        vars.retain(|v| v.key != "stylo");
+        assert!(
+            prepare_typst_lot_sources_for_mode(
+                &vars,
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                1,
+                template,
+                None,
+                true,
+            )
+            .is_err()
+        );
+        let mut vars = variables();
+        vars.retain(|v| v.key != "lotes");
+        assert!(
+            prepare_typst_lot_sources_for_mode(
+                &vars,
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                1,
+                template,
+                None,
+                true,
+            )
+            .is_err()
+        );
+        let mut row = item();
+        row.precio_unitario = "abc".into();
+        assert!(
+            prepare_typst_lot_sources_for_mode(
+                &variables(),
+                &BTreeMap::from([(1, vec![row])]),
+                &BTreeMap::new(),
+                1,
+                template,
+                None,
+                true,
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn complete_preview_keeps_zero_prices_and_final_generation_strict() {
+        let mut row = item();
+        row.precio_unitario = "0.00".into();
+        let lots = BTreeMap::from([(1, vec![row])]);
+        let sources = prepare_typst_lot_sources_for_mode(
+            &variables(),
+            &lots,
+            &BTreeMap::new(),
+            1,
+            "items1_bid.typ",
+            None,
+            true,
+        )
+        .unwrap();
+        let preview: Value = serde_json::from_slice(&sources.files["preview.json"]).unwrap();
+        assert_eq!(preview["draft"], false);
+        let rows: Value = serde_json::from_slice(&sources.files["items1_bid.json"]).unwrap();
+        assert_eq!(rows[0]["precio_unitario"], "0.00");
+        assert!(rows[0].get("pendientes").is_none());
+        let final_sources =
+            prepare_typst_lot_sources(&variables(), &lots, 1, "items1_bid.typ").unwrap();
+        assert!(!final_sources.files.contains_key("preview.json"));
+        let mut vars = variables();
+        vars.retain(|v| v.key != "dia");
+        assert!(prepare_typst_lot_sources(&vars, &lots, 1, "items1_bid.typ").is_err());
+        let mut row = item();
+        row.precio_unitario.clear();
+        assert!(
+            prepare_typst_lot_sources(
+                &variables(),
+                &BTreeMap::from([(1, vec![row])]),
+                1,
+                "items1_bid.typ",
+            )
+            .is_err()
+        );
     }
     #[test]
     fn prepares_only_offered_lots_and_keeps_user_input_as_data() {

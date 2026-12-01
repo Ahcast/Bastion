@@ -597,6 +597,105 @@ async fn isolated_job_generates_and_downloads_a_multipage_tiff() {
         service.create_pdf_job(1, sent.id, sent.version).await,
         Err(bastion_core::CoreError::Conflict)
     ));
+    // Reproduce the real incomplete offer without editing the complete/sent
+    // expediente above. Preview is temporary; final sources remain strict.
+    let partial = service.create(1, "partial-preview-e2e01").await.unwrap();
+    let mut variables = exp.variables.clone();
+    for variable in &mut variables {
+        if variable.key == "stylo" {
+            variable.value = Some(serde_json::json!("std"));
+        } else if ["dia", "mes", "year", "descripcion"].contains(&variable.key.as_str()) {
+            variable.value = None;
+        }
+    }
+    let partial = service
+        .save_global_variables(
+            1,
+            partial.id,
+            partial.version,
+            GlobalVariablesInput { variables },
+            false,
+        )
+        .await
+        .unwrap();
+    let partial = service
+        .save_lot(
+            1,
+            partial.id,
+            1,
+            partial.version,
+            LotInput {
+                items: (1..=25)
+                    .map(|number| LotItem {
+                        descripcion: format!("Equipo pendiente {number}"),
+                        pais_origen: "".into(),
+                        fecha_entrega: "".into(),
+                        cantidad: "2.5".into(),
+                        unidad: "unidad".into(),
+                        transporte: "0.00".into(),
+                        precio_unitario: "".into(),
+                        extras: Default::default(),
+                    })
+                    .collect(),
+            },
+        )
+        .await
+        .unwrap();
+    let before = serde_json::to_value(service.lot(1, partial.id, 1).await.unwrap()).unwrap();
+    let preview = service
+        .preview_economic_offer(1, partial.id, partial.version)
+        .await
+        .unwrap();
+    std::fs::write(&output, STANDARD.decode(preview.content_base64).unwrap()).unwrap();
+    let text = std::process::Command::new("/usr/bin/pdftotext")
+        .arg(&output)
+        .arg("-")
+        .output()
+        .unwrap();
+    assert!(text.status.success());
+    let text = String::from_utf8(text.stdout).unwrap();
+    for expected in [
+        "BORRADOR",
+        "Importes provisionales",
+        "Pendiente",
+        "Equipo pendiente 25",
+    ] {
+        assert!(text.contains(expected), "missing {expected}: {text}");
+    }
+    assert_eq!(
+        serde_json::to_value(service.lot(1, partial.id, 1).await.unwrap()).unwrap(),
+        before
+    );
+    assert!(
+        service
+            .detail(1, partial.id)
+            .await
+            .unwrap()
+            .variables
+            .iter()
+            .filter(|v| ["dia", "mes", "year", "descripcion"].contains(&v.key.as_str()))
+            .all(|v| v.value.is_none())
+    );
+    assert!(matches!(
+        service
+            .prepare_typst_snapshot(
+                1,
+                partial.id,
+                partial.version,
+                1,
+                "#import \"items1_std.typ\": items\n#table(columns:1,[Original])"
+            )
+            .await,
+        Err(bastion_core::CoreError::Invalid)
+    ));
+    assert!(
+        service
+            .latest_pdf_job(1, partial.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    std::fs::remove_file(&output).unwrap();
     while service.clean_one_pdf_job().await.unwrap() {}
     while service.clean_one_attachment().await.unwrap() {}
 }

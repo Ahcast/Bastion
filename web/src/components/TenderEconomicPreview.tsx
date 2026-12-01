@@ -23,5 +23,5 @@ export default function TenderEconomicPreview({ latest }: { latest: () => Expedi
       viewer.show(`/api/v1/licitaciones/${record.id}/oferta-economica/preview/vista?version=${record.version}`);
     } catch (reason) { viewer?.close(); setError(message(reason)); }
     finally { working.current = false; setBusy(false); }
-  }}>{busy ? 'Generando vista previa…' : 'Vista previa de oferta económica'}</button></div><p className="document-note">Guarda los cambios y abre la carta y los lotes con ítems. El total de páginas corresponde solo a esta vista previa.</p><Notice>{error || saveError}</Notice></div>;
+  }}>{busy ? 'Generando vista previa…' : 'Vista previa de oferta económica'}</button></div><p className="document-note">Guarda los cambios y abre la carta y los lotes con ítems. Si faltan datos, muestra un borrador con pendientes e importes provisionales. El total de páginas corresponde solo a esta vista previa.</p><Notice>{error || saveError}</Notice></div>;
 }
