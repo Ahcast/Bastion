@@ -162,11 +162,9 @@ fn prepare_typst_lot_sources_for_mode(
                         pending.push(key);
                     }
                 }
-                if item.pais_origen.is_empty() {
+                if item.pais_origen.is_empty() && origin_required {
                     item.pais_origen = "Pendiente".into();
-                    if origin_required {
-                        pending.push("pais_origen");
-                    }
+                    pending.push("pais_origen");
                 }
                 for (key, value) in [
                     ("cantidad", &mut item.cantidad),
@@ -543,6 +541,28 @@ mod tests {
             )
             .is_err()
         );
+    }
+    #[test]
+    fn complete_std_preview_preserves_optional_empty_origin() {
+        let mut vars = variables();
+        vars.iter_mut().find(|v| v.key == "stylo").unwrap().value = Some(json!("std"));
+        let mut row = item();
+        row.pais_origen.clear();
+        row.transporte = "0.00".into();
+        let source = prepare_typst_lot_sources_for_mode(
+            &vars,
+            &BTreeMap::from([(1, vec![row])]),
+            &BTreeMap::new(),
+            1,
+            "items1_std.typ",
+            None,
+            true,
+        )
+        .unwrap();
+        let preview: Value = serde_json::from_slice(&source.files["preview.json"]).unwrap();
+        assert_eq!(preview["draft"], false);
+        let rows: Value = serde_json::from_slice(&source.files["items1_std.json"]).unwrap();
+        assert_eq!(rows[0]["pais_origen"], "");
     }
     #[test]
     fn complete_preview_keeps_zero_prices_and_final_generation_strict() {
