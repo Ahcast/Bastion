@@ -705,14 +705,17 @@ async fn mysql57_tenders_snapshots_permissions_races_receipts_and_deletion() {
         .await
         .unwrap();
     let mut copies = Vec::new();
-    for key in ["sent-template-draft-01", "sent-template-sent-001"] {
-        let draft = tenders.create(1, key).await.unwrap();
+    for (create_key, copy_key) in [
+        ("sent-template-draft-01", "sent-template-draft-copy-01"),
+        ("sent-template-sent-001", "sent-template-sent-copy-01"),
+    ] {
+        let draft = tenders.create(1, create_key).await.unwrap();
         let copy = tenders
             .copy_form(
                 1,
                 draft.id,
                 draft.version,
-                key,
+                copy_key,
                 CopyFormInput {
                     source_id: protected.id,
                     revision: protected.revision,
@@ -915,7 +918,21 @@ async fn mysql57_tenders_snapshots_permissions_races_receipts_and_deletion() {
         )
         .await
         .unwrap();
-    tenders.delete_all_legal_templates(1).await.unwrap();
+    // The earlier submitted offer still references a legal template. Bulk
+    // removal must now fail atomically, including archived draft templates.
+    let catalogue_before = library.list_forms(1, 1, 100).await.unwrap();
+    let sent_before = tenders.detail(1, first.id).await.unwrap();
+    assert!(matches!(
+        tenders.delete_all_legal_templates(1).await,
+        Err(CoreError::Conflict)
+    ));
+    assert_eq!(
+        library.list_forms(1, 1, 100).await.unwrap().items.len(),
+        catalogue_before.items.len()
+    );
+    let sent_after = tenders.detail(1, first.id).await.unwrap();
+    assert_eq!(sent_after.version, sent_before.version);
+    assert_eq!(sent_after.forms.len(), sent_before.forms.len());
     assert!(
         library
             .list_forms(1, 1, 100)
